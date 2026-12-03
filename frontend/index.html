@@ -668,6 +668,37 @@
   .toggle input:checked + .slider::before {
     transform: translateX(15px);
   }
+  .toggle input:disabled + .slider {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Wake word ("NEX ...") */
+  .chip.wake {
+    background: var(--brand-soft);
+    color: var(--brand);
+    border-color: var(--brand);
+    font-weight: 600;
+  }
+  .chip.wake b {
+    color: var(--brand);
+  }
+  .wake-option {
+    cursor: default;
+    align-items: center;
+  }
+  .wake-lock {
+    color: #92400E;
+    margin-top: 4px;
+  }
+  .wake-note {
+    font-size: 12px;
+    color: var(--brand);
+    background: var(--brand-soft);
+    border-radius: var(--radius-sm);
+    padding: 6px 10px;
+    margin-bottom: 12px;
+  }
 
   /* --- Bottom Action Bar --- */
   footer {
@@ -957,6 +988,7 @@
 
   <div class="header-right">
     <span class="chip dry-run" id="dryrun" hidden>🧪 DRY RUN</span>
+    <span class="chip wake" id="wakeChip" title="Kata pemicu aktif: hanya ucapan yang diawali NEX yang dijalankan" hidden>Awali dengan <b>"NEX"</b></span>
     <span class="chip" id="rtfChip" hidden>RTF <b id="rtf">–</b></span>
     <span class="chip">Latensi <b id="latency">–</b></span>
     <span class="chip">Slide <b id="slide">–</b></span>
@@ -1051,6 +1083,7 @@
     <button class="danger" id="stop" disabled>Akhiri sesi</button>
   </div>
   <div class="footer-right">
+    <button id="undo" disabled aria-label="Batalkan perpindahan slide terakhir" title="Kembali ke slide sebelum perpindahan terakhir (ucapkan &quot;batal&quot;)">↶ Batalkan</button>
     <button id="prev" disabled aria-label="Slide sebelumnya">← Mundur</button>
     <button id="next" disabled aria-label="Slide berikutnya">Berikutnya →</button>
   </div>
@@ -1095,6 +1128,22 @@
       <div id="drawerShortcutList"></div>
     </div>
 
+    <!-- Section: Wake Word -->
+    <div class="drawer-section">
+      <h4 class="drawer-section-title">Kata Pemicu (Wake Word)</h4>
+      <div class="jump-option wake-option" id="wakeWordOption">
+        <div class="jump-option-text">
+          <div class="jump-option-title">Awali perintah dengan "NEX"</div>
+          <p class="jump-option-desc">Hanya ucapan yang diawali "NEX" yang dijalankan, mis. "NEX lanjut", "NEX slide empat", "NEX layar hitam", "NEX berhenti", "NEX mulai". Mencegah slide berpindah saat kata seperti "lanjut" atau "slide 4" muncul di tengah penjelasan.</p>
+          <p class="jump-option-desc wake-lock" id="wakeWordLock" hidden>Sesi sedang berjalan. Akhiri sesi untuk mengubah pengaturan ini.</p>
+        </div>
+        <label class="toggle" title="Wajibkan kata pemicu NEX">
+          <input type="checkbox" id="wakeWordToggle" aria-label="Wajibkan kata pemicu NEX">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+
     <!-- Section 3: Focus Cue Reminder -->
     <div class="focus-cue-card">
       <b>💡 Tips Fokus Jendela:</b>
@@ -1116,12 +1165,14 @@ const STATES = {
 const ACTIONS = {
   next: "Slide berikutnya",
   prev: "Slide sebelumnya",
+  undo: "Batalkan",
   goto: "Ke slide"
 };
 let state = "idle", startedAt = null, lastFinal = null;
 let currentProfile = "powerpoint";
 let disabledShortcuts = [];
 let profileData = null;
+let wakeWord = false;  // true: only "NEX <perintah>" is a command
 
 function setState(s) {
   state = s;
@@ -1131,8 +1182,12 @@ function setState(s) {
   const running = !["idle", "stopped"].includes(s);
   $("start").disabled = running;
   $("stop").disabled = $("prev").disabled = $("next").disabled = !running;
+  $("undo").disabled = !running;
   $("pause").disabled = !["listening", "paused"].includes(s);
   $("pause").textContent = s === "paused" ? "Lanjutkan" : "Jeda";
+  // settings are locked while a session runs (PUT /api/settings answers 409)
+  $("wakeWordToggle").disabled = running;
+  $("wakeWordLock").hidden = !running;
 
   // Update transcript status badge
   if (s === "listening") {
@@ -1156,7 +1211,7 @@ function setState(s) {
   if (s === "calibrating") {
     notice("Diam 2 detik: Nex sedang mengukur kebisingan ruangan.");
   } else if (s === "paused") {
-    notice("Dijeda: Nex tidak menjalankan perintah. Ucapkan \"mulai\" atau klik Lanjutkan.");
+    notice(`Dijeda: Nex tidak menjalankan perintah. Ucapkan "${wakeText("mulai")}" atau klik Lanjutkan.`);
   } else if (s === "listening") {
     notice("Klik jendela presentasi sekarang agar tombol slide terkirim ke sana.");
   } else if (s !== "starting") {
@@ -1221,6 +1276,8 @@ function onEvent(ev) {
       setState(ev.state);
       if (ev.slide) $("slide").textContent = slideText(ev.slide, ev.slides_total);
       if (ev.state === "stopped" && ev.session_id) showSummary(ev.session_id);
+      // a running session keeps the wake word it started with
+      if (ev.wake_word !== undefined && ev.state !== "stopped" && ev.wake_word !== wakeWord) applyWakeWord(ev.wake_word);
       break;
 
     case "partial":
@@ -1266,13 +1323,14 @@ function onEvent(ev) {
       const why = ev.reason || `Slide ${ev.slide} tidak ada, perintah diabaikan.`;
       $("lastCmdInfo").textContent = why;
       if (ev.source === "voice" && lastFinal) {
-        lastFinal.append(badge(ev.reason ? "slide terakhir tidak diketahui" : `slide ${ev.slide} tidak ada`, "skip"));
+        lastFinal.append(badge(ev.action === "undo" ? "tidak ada yang bisa dibatalkan"
+          : ev.reason ? "slide terakhir tidak diketahui" : `slide ${ev.slide} tidak ada`, "skip"));
       }
       break;
     }
 
     case "control": {
-      const label = ev.action === "pause" ? "Pendengaran dijeda (ucapkan \"mulai\")" : "Mendengarkan lagi";
+      const label = ev.action === "pause" ? `Pendengaran dijeda (ucapkan "${wakeText("mulai")}")` : "Mendengarkan lagi";
       $("lastCmdInfo").textContent = label;
       if (lastFinal) lastFinal.append(badge(label, "cmd"));
       break;
@@ -1367,12 +1425,19 @@ async function loadCheatSheet() {
     // Build the Cheat-Sheet Reference List
     const list = $("cmdList");
     list.replaceChildren();
+    if (wakeWord) {
+      const note = document.createElement("div");
+      note.className = "wake-note";
+      note.textContent = 'Kata pemicu aktif: awali setiap perintah dengan "NEX".';
+      list.append(note);
+    }
 
     // 1. Navigation group
     const navGroup = makeGroup("Navigasi Utama");
     navGroup.append(
       cmdRow("Berikutnya", "→", "next, lanjut, slide berikutnya"),
       cmdRow("Mundur", "←", "back, balik, slide sebelumnya"),
+      cmdRow("Batalkan", "↶", "batal, batalkan, undo, salah slide"),
       cmdRow("Loncat ke Slide", "N ⏎", "slide [nomor], slide dua belas"),
       cmdRow("Awal / Akhir", "Awal/Akhir", "slide pertama, slide terakhir")
     );
@@ -1432,7 +1497,7 @@ function cmdRow(name, keyLabel, trigger) {
 
   const t = document.createElement("div");
   t.className = "cmd-trigger";
-  t.textContent = trigger;
+  t.textContent = wakeText(trigger);
 
   left.append(n, t);
   row.append(left);
@@ -1493,6 +1558,44 @@ document.querySelectorAll(".profile-btn").forEach(btn => {
   });
 });
 
+// --- Wake word ("NEX ...") ---
+function wakeText(trigger) {
+  // "next, lanjut" -> "NEX next, NEX lanjut" while the wake word is on
+  if (!wakeWord) return trigger;
+  return trigger.split(/(, | \/ )/).map(p => (p === ", " || p === " / ") ? p : "NEX " + p).join("");
+}
+
+function applyWakeWord(on, reload = true) {
+  wakeWord = !!on;
+  $("wakeWordToggle").checked = wakeWord;
+  $("wakeChip").hidden = !wakeWord;
+  // the example commands on the live page ("lanjut", "balik", ...) get the "NEX" prefix too
+  document.querySelectorAll("#transcriptEmpty code").forEach(c => {
+    c.dataset.cmd = c.dataset.cmd || c.textContent.replace(/"/g, "");
+    c.textContent = `"${wakeText(c.dataset.cmd)}"`;
+  });
+  if ($("lastCmd").textContent === "–") {
+    $("lastCmdInfo").dataset.hint = $("lastCmdInfo").dataset.hint || $("lastCmdInfo").textContent;
+    $("lastCmdInfo").textContent = wakeWord
+      ? $("lastCmdInfo").dataset.hint.replace(/"([^"]+)"/g, (_, cmd) => `"${wakeText(cmd)}"`)
+      : $("lastCmdInfo").dataset.hint;
+  }
+  if (reload) loadCheatSheet();
+}
+
+$("wakeWordToggle").addEventListener("change", async (e) => {
+  const want = e.target.checked;
+  try {
+    const s = await apiPut("/api/settings", { wake_word: want });
+    applyWakeWord(s.wake_word);
+  } catch (err) {
+    e.target.checked = wakeWord;  // not saved: show the value that is really in use
+    notice(["idle", "stopped"].includes(state)
+      ? "Kata pemicu gagal disimpan: " + err.message
+      : "Kata pemicu tidak bisa diubah saat sesi berjalan. Akhiri sesi dulu, lalu coba lagi.");
+  }
+});
+
 // Settings Drawer Handlers
 function openDrawer() {
   $("appSettingsDrawer").classList.add("open");
@@ -1542,6 +1645,7 @@ $("start").onclick = () => run(async () => {
     });
     startedAt = Date.now();
     $("slide").textContent = slideText(info.slide, info.slides_total);
+    if (info.wake_word !== undefined && info.wake_word !== wakeWord) applyWakeWord(info.wake_word);
   } catch (e) {
     setState("idle");
     throw e;
@@ -1552,6 +1656,7 @@ $("pause").onclick = () => run(() => api(state === "paused" ? "/api/session/resu
 $("stop").onclick = () => run(() => api("/api/session/stop", {}));
 $("prev").onclick = () => run(() => api("/api/session/action", { action: "prev" }));
 $("next").onclick = () => run(() => api("/api/session/action", { action: "next" }));
+$("undo").onclick = () => run(() => api("/api/session/action", { action: "undo" }));
 
 async function showSummary(id) {
   const s = await (await fetch(`/api/sessions/${id}`)).json();
@@ -1583,6 +1688,9 @@ async function showSummary(id) {
     document.querySelectorAll(".profile-btn").forEach(b => {
       b.classList.toggle("active", b.dataset.profile === currentProfile);
     });
+    const running = st.session && !["idle", "stopped"].includes(st.session.state);
+    applyWakeWord(running && st.session.wake_word !== undefined
+      ? st.session.wake_word : (st.settings || {}).wake_word, false);
   } catch (e) {
     console.warn("status fetch failed:", e);
   }

@@ -110,6 +110,7 @@ python -m nex
 - Auto-detect Indonesian or English: `python -m nex.try_mic --language ""`
 - For the web page, change the same settings with **PUT /api/settings** on `/docs`, for example `{"model": "base"}` or `{"language": ""}`. Only do this while no session is running.
 - If `TIME` goes above about 2 s or `RTF` above 1, your laptop is too slow for that model. Go back to `tiny`.
+- **Wake word:** if normal sentences move your slides, turn on **Kata Pemicu (Wake Word)** in the **Pintasan** drawer (or `{"wake_word": true}` with **PUT /api/settings**). Then only commands that start with "NEX" work: "NEX lanjut", "NEX slide empat", "NEX mulai". Change it only while no session is running.
 
 ### Step 9: Share what you found
 Send the team:
@@ -143,6 +144,7 @@ The model has two stages: **ASR → rule-based intent classifier.** Each *finish
 | slide 2, slide dua, slide ke-5, slide dua belas, go to slide seven, balik ke slide 3 | `goto N` (types N, then Enter) |
 | slide pertama, first slide, kembali ke slide pertama | `goto 1` |
 | slide terakhir, last slide | go to the last slide (needs "Jumlah slide" filled in) |
+| batal, batalkan, undo, salah slide, slide salah | `undo`: back to the slide before NEX's last move (also the **Batalkan** button) |
 | stop, berhenti (said on its own) | pause listening: nothing is shown, stored or acted on |
 | mulai (while paused) | listen again |
 
@@ -155,7 +157,15 @@ Other rules:
 - Commands fire only on **final** text, never on partial text, so one "next" can't fire twice.
 - **Fuzzy matching** (`difflib`, cutoff 0.8) absorbs small ASR slips: lanjud → lanjut, bali → balik, slaid → slide.
 - "slide N" takes priority over next/back. A 1 s cooldown follows each voice action, and jumps past the last slide are rejected.
+- **Undo** walks back through the last 20 slide moves (voice and button), so saying "batal" twice undoes two moves. Shortcuts (layar hitam…) are not undone. Bare "salah" is speech ("salah satu"), so only "salah slide" / "slide salah" count, and "batal" inside a sentence ("acaranya batal karena hujan") does nothing.
 - The trade-off is a **brief pause before and after a command**. `tests/test_commands.py` lists 20 explanation phrases that must never move a slide.
+
+**Optional wake word** (setting `wake_word`, off by default). When it is on, an utterance only counts if it **starts** with "NEX" (after fillers such as oke, ya, hei): "NEX lanjut", "NEX slide empat", "NEX layar hitam", "NEX berhenti". The rest is classified with the rules above. While paused, resuming also needs it: "NEX mulai".
+- Whisper has no word "NEX", so these spellings count as the wake word: *nex, next, neks, necks, nexs*. *nek* (a real Indonesian/Javanese word), *neck* and *nexus* do not. The wake word is matched before fuzzy matching, so it is never read as a command word.
+- "next" is both a spelling of NEX and a next-slide word. Only the **first** word is the wake word: "next lanjut" and "next next" → next slide, "next slide 4" → slide 4, but "next" or "next slide" alone does nothing.
+- NEX in the middle of a sentence does nothing ("kita lihat nex lanjut").
+- With the wake word on, the Whisper prompt starts with "NEX lanjut, NEX balik, …" so Whisper tends to write "NEX".
+- To compare false triggers with and without it: `python eval/run_eval.py eval/data/manifest.csv --wake-word` (results go to `eval/results/<model>_wake_clips.csv`). Command clips must then be recorded with "NEX" in front.
 
 ## Real-time pipeline (`nex/asr.py`)
 - Calibrates to room noise for 2 s, then uses an energy (RMS) threshold to find speech.
@@ -171,7 +181,7 @@ Other rules:
 | Naskah | `GET/POST /api/scripts`, `GET/PUT/DELETE /api/scripts/{id}` (`vocab` is added to the Whisper prompt) |
 | Riwayat | `GET /api/sessions`, `GET /api/sessions/{id}` (duration, voice/manual commands, latency P50/P95, RTF, events) |
 | Review | `GET/POST /api/feedback` (participant code U1…, 1–5 ratings, open answers) |
-| Pengaturan | `GET/PUT /api/settings` (`model` tiny/base/small/medium, `language` id/en/"" = auto, `chunk_s`, `silence_s`, `jump_mode` number/arrows, `device`) |
+| Pengaturan | `GET/PUT /api/settings` (`model` tiny/base/small/medium, `language` id/en/"" = auto, `chunk_s`, `silence_s`, `jump_mode` number/arrows, `device`, `wake_word` true/false) |
 
 Only text is stored (`data/nex.db`). Audio is never saved by the app.
 
@@ -197,7 +207,7 @@ On this CPU only `tiny` stays real-time, so it is the default (change it in Peng
 
 ## Tests
 ```bash
-python -m pytest tests     # 96 tests: parser + explanation phrases, segmenter + 8 s cut, API, live page, full voice session with a fake mic
+python -m pytest tests     # 366 tests: parser, undo, wake word + explanation phrases, segmenter + 8 s cut, API, live page, full voice session with a fake mic
 ```
 See `REPORT.md` for requirements, progress, and what the team still has to do.
 

@@ -9,6 +9,7 @@ from .commands import parse
 from .profiles import PROFILES, DEFAULT_PROFILE
 
 COOLDOWN_S = 1.0  # ignore a second voice command this soon after one (echo / repeated word)
+UNDO_MAX = 20  # how many slide moves "batal" can walk back
 
 
 class Engine:
@@ -17,12 +18,14 @@ class Engine:
         self.profile = settings.get("profile", DEFAULT_PROFILE)
         self.disabled_shortcuts = set(settings.get("disabled_shortcuts", []))
         profile_def = PROFILES.get(self.profile, PROFILES[DEFAULT_PROFILE])
-        self.jump_mode = settings.get("jump_mode", profile_def["jump_mode"])
+        self.jump_mode = settings.get("jump_mode") or profile_def["jump_mode"]
         self.slides_total = slides_total
         self.slide = 1
+        self.history = []  # slide before each move, for undo ("batal")
         self.rec = StreamingRecognizer(transcriber, chunk_s=settings["chunk_s"], silence_s=settings["silence_s"])
         self.mic_factory = mic_factory
         self.device = settings.get("device")
+        self.wake_word = bool(settings.get("wake_word", False))  # commands must start with "NEX"
         self.state = "starting"
         self.last_voice_action = 0.0
         self._stop = threading.Event()
@@ -66,7 +69,9 @@ class Engine:
         speech_end_t = ev.pop("speech_end_t", None)
         final = ev["type"] == "final"
         # finals only (one "next" can't fire twice), and never the tail of a forced 8 s cut
-        action = parse(ev["text"], self.profile, self.disabled_shortcuts) if final and not ev.get("after_cut") else None
+        # with the wake word on, resuming also needs it: "nex mulai"
+        action = (parse(ev["text"], self.profile, self.disabled_shortcuts, wake_word=self.wake_word)
+                  if final and not ev.get("after_cut") else None)
         resumed = False
         if self.state == "paused":
             if action != ("resume", None):
@@ -103,6 +108,9 @@ class Engine:
                 self.db.log_event(self.session_id, ev)
                 return ev
 
+            if action[0] == "undo":
+                return self._undo(source, speech_end_t, text)
+
             if action[0] == "last":
                 if not self.slides_total:
                     ev = {"type": "rejected", "action": "last", "slide": None, "text": text, "source": source,
@@ -119,6 +127,8 @@ class Engine:
                 self.db.log_event(self.session_id, ev)
                 return ev
             keys.send(action, current=self.slide, jump_mode=self.jump_mode)
+            if target != self.slide:  # remember where we were, so "batal" can come back here
+                self.history = (self.history + [self.slide])[-UNDO_MAX:]
             self.slide = target
             latency = (time.perf_counter() - speech_end_t) if speech_end_t else None
             ev = {"type": "command", "action": kind, "slide": target, "slides_total": self.slides_total,
@@ -126,6 +136,24 @@ class Engine:
             self.emit(ev)
             self.db.log_event(self.session_id, ev)
             return ev
+
+    def _undo(self, source, speech_end_t=None, text=None):
+        """Go back to the slide before the last move (caller holds the lock). Undo isn't undoable itself."""
+        if not self.history:
+            ev = {"type": "rejected", "action": "undo", "slide": None, "text": text, "source": source,
+                  "reason": "Belum ada perpindahan slide yang bisa dibatalkan."}
+            self.emit(ev)
+            self.db.log_event(self.session_id, ev)
+            return ev
+        target = self.history.pop()
+        keys.send(("goto", target), current=self.slide, jump_mode=self.jump_mode)
+        self.slide = target
+        latency = (time.perf_counter() - speech_end_t) if speech_end_t else None
+        ev = {"type": "command", "action": "undo", "slide": target, "slides_total": self.slides_total,
+              "text": text, "source": source, "latency": latency}
+        self.emit(ev)
+        self.db.log_event(self.session_id, ev)
+        return ev
 
     def set_profile(self, profile, disabled_shortcuts=()):
         """Switch profile mid-session (called from the API)."""
@@ -157,4 +185,4 @@ class Engine:
 
     def info(self):
         return {"state": self.state, "slide": self.slide, "slides_total": self.slides_total,
-                "session_id": self.session_id, "profile": self.profile}
+                "session_id": self.session_id, "profile": self.profile, "wake_word": self.wake_word}

@@ -54,6 +54,7 @@ class SettingsIn(BaseModel):
     device: Optional[int] = None
     profile: Optional[Literal["canva", "powerpoint", "google_slides"]] = None
     disabled_shortcuts: Optional[list[str]] = None
+    wake_word: Optional[bool] = None  # only "NEX <command>" counts
 
 
 class ProfileIn(BaseModel):
@@ -68,7 +69,7 @@ class StartIn(BaseModel):
 
 
 class ActionIn(BaseModel):
-    action: Literal["next", "prev", "goto"]
+    action: Literal["next", "prev", "goto", "undo"]
     slide: Optional[int] = Field(None, ge=1, le=500)
 
 
@@ -128,6 +129,10 @@ def _get_transcriber(settings, vocab=""):
             finally:
                 app.state.loading = False
         t.prompt = PROMPT + (", " + vocab if vocab else "")
+        if settings.get("wake_word"):  # teach Whisper to write the wake word as "NEX"
+            from .commands import WAKE_PROMPT
+
+            t.prompt = WAKE_PROMPT + ", " + t.prompt
         return t
 
 
@@ -164,6 +169,7 @@ def get_profile():
     settings = app.state.db.settings()
     profile_name = settings.get("profile", "powerpoint")
     p = _get_profile_def(profile_name)
+    p["jump_mode"] = settings.get("jump_mode") or p["jump_mode"]  # the mode a session will really use
     disabled = set(settings.get("disabled_shortcuts", []))
     for sid in disabled:
         if sid in p["shortcuts"]:
@@ -174,8 +180,10 @@ def get_profile():
 @app.put("/api/profile")
 def put_profile(body: ProfileIn):
     """Switch profile — allowed mid-session."""
+    # a manual jump-mode override belongs to the old app: reset it to the new app's default
     app.state.db.save_settings({"profile": body.profile,
-                                 "disabled_shortcuts": body.disabled_shortcuts})
+                                 "disabled_shortcuts": body.disabled_shortcuts,
+                                 "jump_mode": _get_profile_def(body.profile)["jump_mode"]})
     from .commands import invalidate_trigger_cache
     invalidate_trigger_cache()
     eng = app.state.engine

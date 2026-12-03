@@ -265,3 +265,193 @@ def test_mid_session_profile_switch(monkeypatch):
         c.post("/api/session/stop")
         # Reset
         c.put("/api/profile", json={"profile": "powerpoint", "disabled_shortcuts": []})
+
+
+def _start_and_get_engine(c):
+    app.state.transcriber_factory = lambda **kw: SequenceTranscriber(["lanjut"])
+    app.state.transcriber = None
+    app.state.mic_factory = FakeMic(utterances(0))
+    c.post("/api/session/start", json={"title": "jump mode test"})
+    eng = app.state.engine
+    c.post("/api/session/stop")
+    return eng
+
+
+def test_canva_selected_before_start_uses_arrows():
+    """Picking Canva, then starting a session, must jump with arrows (Canva has no number jump)."""
+    with TestClient(app) as c:
+        c.put("/api/profile", json={"profile": "canva"})
+        try:
+            assert c.get("/api/profile").json()["jump_mode"] == "arrows"
+            assert _start_and_get_engine(c).jump_mode == "arrows"
+        finally:
+            c.put("/api/profile", json={"profile": "powerpoint", "disabled_shortcuts": []})
+
+
+def test_manual_jump_mode_override_is_used_and_shown():
+    """The drawer's jump-mode radio overrides the profile default, and the UI reads the override back."""
+    with TestClient(app) as c:
+        c.put("/api/profile", json={"profile": "canva"})
+        try:
+            c.put("/api/settings", json={"jump_mode": "number"})
+            assert c.get("/api/profile").json()["jump_mode"] == "number"
+            assert _start_and_get_engine(c).jump_mode == "number"
+        finally:
+            c.put("/api/profile", json={"profile": "powerpoint", "disabled_shortcuts": []})
+
+
+def test_switching_profile_resets_jump_mode_override():
+    """A manual override belongs to the app it was set for; switching apps goes back to that app's default."""
+    with TestClient(app) as c:
+        c.put("/api/profile", json={"profile": "powerpoint"})
+        c.put("/api/settings", json={"jump_mode": "arrows"})
+        c.put("/api/profile", json={"profile": "canva"})
+        try:
+            assert c.get("/api/profile").json()["jump_mode"] == "arrows"
+            c.put("/api/profile", json={"profile": "google_slides"})
+            assert c.get("/api/profile").json()["jump_mode"] == "number"
+            assert _start_and_get_engine(c).jump_mode == "number"
+        finally:
+            c.put("/api/profile", json={"profile": "powerpoint", "disabled_shortcuts": []})
+
+
+# --- Undo ("batal") ------------------------------------------------------------
+
+def test_voice_undo_goes_back(monkeypatch):
+    slide, _, s = voice_session(monkeypatch, ["lanjut", "batal"], slides_total=10)
+    assert slide == 1
+    undo = [e for e in s["events"] if e["type"] == "command" and e["action"] == "undo"]
+    assert len(undo) == 1 and undo[0]["slide"] == 1 and undo[0]["source"] == "voice"
+    assert s["voice_commands"] == 2
+
+
+def test_repeated_undo_walks_back(monkeypatch):
+    # 1 -> 2 -> 5, then undo -> 2, undo -> 1
+    slide, _, s = voice_session(monkeypatch, ["lanjut", "slide 5", "batal", "batalkan"], slides_total=10)
+    assert slide == 1
+    assert [e["slide"] for e in s["events"] if e["type"] == "command"] == [2, 5, 2, 1]
+
+
+def test_undo_with_empty_history_is_rejected(monkeypatch):
+    slide, _, s = voice_session(monkeypatch, ["batal"], slides_total=10)
+    assert slide == 1
+    assert any(e["type"] == "rejected" and e["action"] == "undo" for e in s["events"])
+    assert s["voice_commands"] == 0
+
+
+def test_undo_while_paused_is_ignored(monkeypatch):
+    slide, state, s = voice_session(monkeypatch, ["lanjut", "stop", "batal"], slides_total=10)
+    assert slide == 2 and state == "paused"
+    assert not any(e.get("action") == "undo" for e in s["events"])
+
+
+def manual_session(c, slides_total=10):
+    """A running session with a silent mic, for driving the engine with the UI buttons."""
+    app.state.transcriber_factory = lambda **kw: FakeTranscriber()
+    app.state.transcriber = None
+    app.state.mic_factory = FakeMic([])
+    assert c.post("/api/session/start", json={"title": "undo", "slides_total": slides_total}).status_code == 201
+    return app.state.engine
+
+
+def test_manual_moves_are_undoable():
+    with TestClient(app) as c:
+        eng = manual_session(c)
+        try:
+            act = lambda body: c.post("/api/session/action", json=body).json()
+            assert act({"action": "goto", "slide": 5})["slide"] == 5
+            assert act({"action": "next"})["slide"] == 6
+            assert act({"action": "goto", "slide": 11})["type"] == "rejected"  # rejected moves don't push
+            eng.act(("shortcut", "blackout"), "manual")  # shortcuts aren't undoable either
+            ev = act({"action": "undo"})
+            assert (ev["type"], ev["action"], ev["slide"], ev["source"]) == ("command", "undo", 5, "manual")
+            assert {"slides_total", "text", "latency"} <= ev.keys()
+            assert act({"action": "undo"})["slide"] == 1
+            ev = act({"action": "undo"})
+            assert (ev["type"], ev["action"]) == ("rejected", "undo") and ev["reason"]
+            assert eng.slide == 1
+            assert c.post("/api/session/action", json={"action": "redo"}).status_code == 422
+        finally:
+            c.post("/api/session/stop")
+
+
+def test_undo_history_is_capped():
+    with TestClient(app) as c:
+        eng = manual_session(c, slides_total=100)
+        try:
+            for n in range(2, 32):  # 30 moves
+                eng.act(("goto", n), "manual")
+            for _ in range(20):
+                assert eng.act(("undo", None), "manual")["type"] == "command"
+            assert eng.slide == 11  # back 20 of the 30 moves
+            assert eng.act(("undo", None), "manual")["type"] == "rejected"
+        finally:
+            c.post("/api/session/stop")
+
+
+def test_undo_in_arrows_mode_counts_from_current_slide(monkeypatch):
+    sent = []
+    monkeypatch.setattr("nex.keys.send", lambda action, current=None, jump_mode="number":
+                        sent.append((action, current, jump_mode)))
+    with TestClient(app) as c:
+        eng = manual_session(c)
+        try:
+            eng.jump_mode = "arrows"
+            eng.act(("goto", 2), "manual")
+            eng.act(("goto", 7), "manual")
+            sent.clear()
+            assert eng.act(("undo", None), "manual")["slide"] == 2
+            assert sent == [(("goto", 2), 7, "arrows")]
+        finally:
+            c.post("/api/session/stop")
+
+
+# --- Wake word ---------------------------------------------------------------
+
+def test_wake_word_setting_round_trip():
+    c = TestClient(app)
+    assert c.get("/api/settings").json()["wake_word"] is False  # off by default
+    try:
+        assert c.put("/api/settings", json={"wake_word": True}).json()["wake_word"] is True
+        assert c.get("/api/settings").json()["wake_word"] is True
+        assert c.get("/api/status").json()["settings"]["wake_word"] is True
+        assert c.put("/api/settings", json={"wake_word": "kadang"}).status_code == 422
+    finally:
+        c.put("/api/settings", json={"wake_word": False})
+    assert c.get("/api/settings").json()["wake_word"] is False
+
+
+def wake_session(monkeypatch, texts, slides_total=10):
+    c = TestClient(app)
+    c.put("/api/settings", json={"wake_word": True})
+    try:
+        return voice_session(monkeypatch, texts, slides_total)
+    finally:
+        c.put("/api/settings", json={"wake_word": False})
+
+
+def test_wake_word_on_needs_nex(monkeypatch):
+    slide, state, s = wake_session(monkeypatch, ["lanjut", "slide 4", "nex lanjut", "next slide 5"])
+    assert slide == 5 and state == "listening"
+    assert [e["text"] for e in s["events"] if e["type"] == "command"] == ["nex lanjut", "next slide 5"]
+    assert sum(e["type"] == "final" for e in s["events"]) == 4  # plain speech is still transcribed
+    eng = app.state.engine
+    assert eng.info()["wake_word"] is True
+    assert app.state.transcriber.prompt.startswith("NEX")  # Whisper is nudged to spell it "NEX"
+
+
+def test_wake_word_off_by_default(monkeypatch):
+    slide, _, _ = voice_session(monkeypatch, ["lanjut"], slides_total=10)
+    assert slide == 2
+    assert app.state.engine.info()["wake_word"] is False
+    assert "NEX" not in app.state.transcriber.prompt
+
+
+def test_wake_word_resume_needs_nex(monkeypatch):
+    # "nex stop" pauses; plain "mulai" and "lanjut" are ignored; "nex mulai" resumes; "nex lanjut" works
+    slide, state, s = wake_session(monkeypatch, ["stop", "nex stop", "mulai", "lanjut", "nex mulai", "nex lanjut"])
+    assert slide == 2 and state == "listening"
+    types = [(e["type"], e["action"]) for e in s["events"] if e["type"] in ("control", "command")]
+    assert types == [("control", "pause"), ("control", "resume"), ("command", "next")]
+    finals = [e["text"] for e in s["events"] if e["type"] == "final"]
+    assert "mulai" not in finals and "lanjut" not in finals  # paused: not stored
