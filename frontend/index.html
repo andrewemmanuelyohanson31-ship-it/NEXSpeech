@@ -48,9 +48,13 @@
     --shadow-sm: 0 1px 3px rgba(20, 26, 43, 0.04), 0 1px 2px rgba(20, 26, 43, 0.02);
     --shadow-md: 0 4px 14px rgba(20, 26, 43, 0.06);
     --shadow-lg: 0 12px 32px rgba(20, 26, 43, 0.12);
+    --warn: #92400E;
+    --warn-soft: #FEF3C7;
+    --column: 720px;
   }
 
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0;
     background: var(--bg);
@@ -64,25 +68,34 @@
 
   /* --- Top Header --- */
   header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 12px 28px;
+    padding: 12px 24px;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
     position: sticky;
     top: 0;
     z-index: 20;
-    box-shadow: var(--shadow-sm);
   }
-
-  .header-left {
+  .header-inner {
+    max-width: var(--column);
+    margin: 0 auto;
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
     flex-wrap: wrap;
-    min-width: 0;
+  }
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+  .header-flags {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .header-flags:not(:has(> :not([hidden]))) {
+    display: none;
   }
 
   .brand {
@@ -106,114 +119,180 @@
     flex-shrink: 0;
   }
 
-  /* Profile Switcher Pills */
-  .profile-bar {
-    display: flex;
-    align-items: center;
-    background: var(--bg);
-    padding: 3px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    gap: 2px;
+  /* Presentation-app dropdown */
+  .profile-select {
+    position: relative;
   }
-  .profile-btn {
-    font-size: 12px;
-    font-weight: 500;
-    padding: 6px 12px;
-    border-radius: 6px;
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--muted);
-    cursor: pointer;
-    transition: all 0.15s ease;
-    font-family: var(--font);
-    line-height: 1;
+  .profile-trigger {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    white-space: nowrap;
-  }
-  .profile-btn:hover:not(.active) {
-    color: var(--ink);
-    background: rgba(0, 0, 0, 0.03);
-  }
-  .profile-btn.active {
+    gap: 8px;
+    height: 34px;
+    padding: 0 10px 0 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
     background: var(--surface);
-    color: var(--brand);
-    font-weight: 600;
-    border-color: var(--border);
     box-shadow: var(--shadow-sm);
-  }
-
-  /* Header App Settings Trigger */
-  .settings-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 13px;
     font-weight: 600;
-    padding: 6px 12px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--ink-secondary);
+    line-height: 1;
+    white-space: nowrap;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
   }
-  .settings-btn:hover {
-    background: var(--surface-raised);
-    border-color: var(--border-hover);
-    color: var(--brand);
+  .profile-trigger:hover {
+    border-color: var(--border-strong, #D5D9E2);
   }
-  .settings-btn svg {
+  .profile-trigger:focus-visible,
+  .profile-select.open .profile-trigger {
+    outline: none;
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px var(--brand-soft);
+  }
+  .profile-trigger .chevron {
     width: 14px;
     height: 14px;
+    margin-left: 2px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform 0.18s ease;
+  }
+  .profile-select.open .profile-trigger .chevron {
+    transform: rotate(180deg);
+  }
+  .app-logo {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+  .app-logo[src="microsoft-powerpoint-logo-png-svg.png"] {
+    transform: scale(1.3);  /* the file has wide transparent margins */
+  }
+  .app-logo[src="canva.png"] {
+    transform: scale(1.1);
+  }
+  .profile-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 50;
+    min-width: 244px;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-4px) scale(0.98);
+    transform-origin: top left;
+    transition: opacity 0.14s ease, transform 0.14s ease, visibility 0s linear 0.14s;
+  }
+  .profile-select.open .profile-menu {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: opacity 0.14s ease, transform 0.14s ease, visibility 0s;
+  }
+  .profile-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--ink);
+  }
+  .profile-option .app-logo {
+    width: 24px;
+    height: 24px;
+  }
+  .profile-option-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+  }
+  .profile-option-name {
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .profile-option-hint {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .profile-option.focused {
+    background: var(--bg);
+  }
+  .profile-option[aria-selected="true"] .profile-option-name {
+    color: var(--brand);
+  }
+  .profile-option .check {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: var(--brand);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    visibility: hidden;
+  }
+  .profile-option[aria-selected="true"] .check {
+    visibility: visible;
+  }
+
+  /* Header buttons: "? Perintah" and the settings gear */
+  button.header-btn {
+    height: 34px;
+    padding: 0 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+  }
+  button.header-btn:hover:not(:disabled) {
+    color: var(--brand);
+  }
+  button.header-btn.icon {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+  .header-btn svg {
+    width: 16px;
+    height: 16px;
     stroke: currentColor;
     fill: none;
     stroke-width: 2;
   }
-
-  /* Status Pill */
-  .pill {
-    padding: 5px 12px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 500;
-    background: var(--border);
-    color: var(--muted);
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    white-space: nowrap;
-  }
-  .pill.live {
-    background: var(--ok-soft);
-    color: var(--ok);
-    font-weight: 600;
-  }
-  .pill.live::before {
-    content: "";
-    display: inline-block;
-    width: 7px;
-    height: 7px;
+  .help-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
     border-radius: 50%;
-    background: var(--ok);
-    box-shadow: 0 0 0 3px rgba(14, 159, 110, 0.2);
-    animation: pulseDot 1.8s infinite;
+    border: 1.5px solid currentColor;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
   }
+
   @keyframes pulseDot {
     0%, 100% { opacity: 1; transform: scale(1); }
     50% { opacity: 0.6; transform: scale(1.2); }
   }
 
-  /* Header Telemetry */
-  .header-right {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
+  /* Header flags (DRY RUN, wake word) */
   .chip {
     padding: 6px 12px;
     border: 1px solid var(--border);
@@ -238,21 +317,16 @@
     border-color: #FDE68A;
     font-weight: 600;
   }
-  .chip.timer {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.04em;
-    padding: 6px 14px;
+  .chip.dry-run, .chip.wake {
+    padding: 4px 10px;
+    font-size: 11px;
   }
 
   /* Notice Banner */
   #notice {
     display: none;
     margin: 0;
-    padding: 10px 28px;
+    padding: 10px 24px;
     background: var(--brand-soft);
     color: #9A3D00;
     font-size: 13px;
@@ -265,25 +339,156 @@
   main {
     flex: 1;
     width: 100%;
-    max-width: 1400px;
+    max-width: calc(var(--column) + 48px);
     margin: 0 auto;
-    padding: 22px 28px;
-    display: grid;
-    grid-template-columns: minmax(0, 1.8fr) minmax(320px, 1.2fr);
-    gap: 20px;
-    align-items: start;
+    padding: 28px 24px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
   }
 
   .card {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    padding: 20px;
+    padding: 20px 24px;
     box-shadow: var(--shadow-sm);
-    transition: border-color 0.15s ease;
   }
-  .card:hover {
-    border-color: var(--border-hover);
+
+  /* --- Status hero --- */
+  .hero {
+    padding: 28px 28px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .session-line {
+    margin: -6px 0 -6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hero-status {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    color: var(--ink);
+  }
+  .state-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--muted-light);
+    flex-shrink: 0;
+    align-self: center;
+  }
+  .hero[data-state="listening"] .state-dot {
+    background: var(--ok);
+    box-shadow: 0 0 0 4px rgba(14, 159, 110, 0.18);
+    animation: pulseDot 1.8s infinite;
+  }
+  .hero[data-state="starting"] .state-dot,
+  .hero[data-state="calibrating"] .state-dot {
+    background: var(--brand);
+    box-shadow: 0 0 0 4px rgba(255, 106, 0, 0.18);
+    animation: pulseDot 1.2s infinite;
+  }
+  .hero[data-state="paused"] .state-dot {
+    background: #D97706;
+  }
+  .hero-slide {
+    font-weight: 500;
+    color: var(--ink-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  .hero-slide::before {
+    content: "·";
+    margin-right: 12px;
+    color: var(--muted-light);
+  }
+  .hero-slide:empty {
+    display: none;
+  }
+
+  /* Voice wave (driven by "level" events) */
+  .wave {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3px;
+    height: 56px;
+  }
+  .wave-bar {
+    flex: 1;
+    max-width: 8px;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--border-hover);
+    transform: scaleY(0.07);
+    transition: transform 0.12s ease-out, background-color 0.3s ease;
+  }
+  .hero[data-state="listening"] .wave-bar {
+    background: var(--brand);
+  }
+
+  .last-cmd {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .last-cmd-main {
+    font-weight: 700;
+    color: var(--brand);
+    white-space: nowrap;
+  }
+  .last-cmd-main:empty {
+    display: none;
+  }
+  .last-cmd-info {
+    color: var(--muted);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .last-cmd.warn .last-cmd-info {
+    color: var(--warn);
+    font-weight: 500;
+  }
+  .last-cmd.warn::before {
+    content: "!";
+    display: inline-grid;
+    place-items: center;
+    align-self: center;
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--warn-soft);
+    color: var(--warn);
+    font-size: 11px;
+    font-weight: 800;
+  }
+  .hero-meta {
+    margin-top: -8px;
+    font-size: 12px;
+    color: var(--muted-light);
+    font-variant-numeric: tabular-nums;
+  }
+  .hero-meta b {
+    font-weight: 600;
+    color: var(--muted);
   }
 
   .card-header {
@@ -316,14 +521,13 @@
   .transcript-card {
     display: flex;
     flex-direction: column;
-    min-height: 520px;
   }
 
   .transcript-body {
     position: relative;
     flex: 1;
-    min-height: 380px;
-    max-height: 64vh;
+    min-height: 200px;
+    max-height: 46vh;
     overflow-y: auto;
     padding-right: 6px;
   }
@@ -346,8 +550,8 @@
     justify-content: center;
     text-align: center;
     height: 100%;
-    min-height: 340px;
-    padding: 32px 20px;
+    min-height: 200px;
+    padding: 24px 20px;
     color: var(--muted);
   }
   .empty-icon {
@@ -455,70 +659,17 @@
     border-left: 3px solid var(--brand-subtle);
   }
 
-  /* --- Right Column Stack --- */
-  aside {
-    display: grid;
-    gap: 18px;
-    align-content: start;
-  }
-
-  /* Last Command & Level Card */
-  .cmd-display-box {
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 14px 18px;
-    margin-bottom: 16px;
-  }
-  .big {
-    font-size: 32px;
-    font-weight: 800;
-    margin: 0 0 4px 0;
-    color: var(--brand);
-    letter-spacing: -0.02em;
-    line-height: 1.1;
-  }
   .muted {
     color: var(--muted);
     font-size: 13px;
     line-height: 1.4;
   }
 
-  .meter-section {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .meter-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
-  .meter {
-    height: 8px;
-    border-radius: 999px;
-    background: var(--border);
-    overflow: hidden;
-  }
-  .meter > div {
-    height: 100%;
-    width: 0;
-    background: var(--ok);
-    border-radius: 999px;
-    transition: width 0.08s ease-out;
-  }
-
-  /* Session & Summary Card */
+  /* --- Session setup (before), session summary (after) --- */
   .form-row {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 2fr 1fr;
     gap: 12px;
-    margin-bottom: 12px;
   }
   label.field {
     display: flex;
@@ -538,38 +689,152 @@
     background: var(--surface);
     transition: border-color 0.15s, box-shadow 0.15s;
   }
-  input:focus {
+  input:focus, select:focus {
     outline: none;
     border-color: var(--brand);
     box-shadow: 0 0 0 3px var(--brand-soft);
   }
 
-  /* Summary Table */
-  #summary {
-    margin-top: 14px;
-    padding-top: 14px;
-    border-top: 1px solid var(--border);
+  /* Mic checker (in the "Sesi baru" card) */
+  .mic-check {
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
+  .mic-check > label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .mic-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  select {
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+    font-size: 13px;
+    height: 36px;
+    padding: 0 32px 0 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--ink);
+    background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 14px;
+    appearance: none;
+    -webkit-appearance: none;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  select:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+  .mic-row button {
+    height: 36px;
+    padding: 0 14px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .mic-row button.icon {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+    font-size: 16px;
+  }
+  #micCheckBtn {
+    min-width: 116px;
+    justify-content: center;
+  }
+  .mic-meter {
+    flex: 1;
+    min-width: 0;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .mic-meter-fill {
+    height: 100%;
+    width: 0;
+    border-radius: 999px;
+    background: var(--muted-light);
+    transition: width 0.2s ease-out, background-color 0.3s ease;
+  }
+  .mic-meter[data-verdict="good"] .mic-meter-fill { background: var(--brand); }
+  .mic-meter[data-verdict="quiet"] .mic-meter-fill { background: #D97706; }
+  .mic-verdict {
+    flex: 0 0 196px;  /* fits the longest verdict, so the meter keeps its width */
+    min-width: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .mic-verdict[data-verdict="good"] { color: var(--brand); }
+  .mic-verdict[data-verdict="quiet"],
+  .mic-verdict[data-verdict="no_signal"] { color: var(--warn); }
+  .mic-verdict[data-verdict="idle"] { font-weight: 500; color: var(--muted-light); }
+  .mic-test-result {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.4;
+    word-break: break-word;
+  }
+  .mic-test-result.ok {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .mic-test-result.warn {
+    color: var(--warn);
+  }
+  .mic-test-result:empty {
+    display: none;
+  }
+
+  button.link-btn {
+    padding: 4px 8px;
+    margin: -4px -8px -4px 0;
+    border: none;
+    background: transparent;
+    color: var(--brand);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  button.link-btn:hover:not(:disabled) {
+    background: var(--brand-soft);
+    border-color: transparent;
+  }
+
+  /* Summary tiles */
   dl {
     display: grid;
-    grid-template-columns: auto auto;
-    gap: 8px 14px;
-    margin: 8px 0 0 0;
-    font-size: 13px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px 16px;
+    margin: 0;
+  }
+  dl > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
   }
   dt {
+    font-size: 12px;
     color: var(--muted);
     font-weight: 500;
   }
   dd {
     margin: 0;
-    text-align: right;
-    font-weight: 600;
+    font-size: 18px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
     color: var(--ink);
   }
 
-  /* Cheatsheet Card */
+  /* Command cheat sheet (in the "Perintah" side sheet) */
   .cheatsheet-card {
     position: relative;
   }
@@ -702,11 +967,7 @@
 
   /* --- Bottom Action Bar --- */
   footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 14px 28px;
+    padding: 14px 24px;
     background: var(--surface);
     border-top: 1px solid var(--border);
     position: sticky;
@@ -714,15 +975,22 @@
     z-index: 20;
     box-shadow: 0 -2px 10px rgba(20, 26, 43, 0.03);
   }
-  .footer-left {
+  .controls {
+    max-width: var(--column);
+    margin: 0 auto;
     display: flex;
     align-items: center;
-    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
   }
-  .footer-right {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  .controls button {
+    justify-content: center;
+    white-space: nowrap;
+  }
+  .controls .main-action {
+    min-width: 132px;
+    margin: 0 8px;
   }
 
   /* Button Styles */
@@ -755,6 +1023,16 @@
     background: var(--brand-hover);
     border-color: var(--brand-hover);
   }
+  button.accent {
+    background: var(--brand-soft);
+    border-color: var(--brand-subtle);
+    color: #B84A00;
+    font-weight: 600;
+  }
+  button.accent:hover:not(:disabled) {
+    background: var(--brand-subtle);
+    border-color: var(--border-focus);
+  }
   button.danger {
     color: var(--danger);
     border-color: #F8B4B4;
@@ -772,7 +1050,7 @@
     border-color: var(--border);
     color: var(--muted);
   }
-  button:focus-visible, input:focus-visible {
+  button:focus-visible, input:focus-visible, select:focus-visible {
     outline: 3px solid var(--border-focus);
     outline-offset: 2px;
   }
@@ -804,12 +1082,20 @@
     box-shadow: var(--shadow-lg);
     z-index: 101;
     transform: translateX(100%);
-    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    visibility: hidden;  /* closed sheets stay out of the tab order */
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.25s;
     display: flex;
     flex-direction: column;
   }
   .drawer.open {
     transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s;
+  }
+  .drawer-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
   .drawer-header {
@@ -920,43 +1206,118 @@
   }
 
   /* Responsive Rules */
-  @media (max-width: 960px) {
+  @media (max-width: 640px) {
+    header, footer {
+      padding: 10px 16px;
+    }
+    #notice {
+      padding: 10px 16px;
+    }
+    .header-inner {
+      gap: 10px;
+    }
+    .brand { order: 1; }
+    .header-divider { display: none; }
+    .header-actions { order: 2; }
+    .profile-select {
+      order: 3;
+      flex: 1 1 160px;
+    }
+    .header-flags {
+      order: 4;
+      flex-wrap: wrap;
+    }
+    .profile-trigger {
+      width: 100%;
+    }
+    .profile-trigger .chevron {
+      margin-left: auto;
+    }
+    .profile-menu {
+      width: 100%;
+    }
+    .profile-option-hint {
+      white-space: normal;
+    }
+
     main {
-      grid-template-columns: 1fr;
-      padding: 16px;
+      padding: 16px 16px 24px;
+      gap: 12px;
+    }
+    .card {
+      padding: 18px;
+    }
+    .hero {
+      padding: 20px 18px 18px;
       gap: 16px;
     }
-    header, footer {
-      padding: 12px 16px;
+    .hero-status {
+      font-size: 19px;
+      gap: 2px 10px;
+    }
+    .hero-slide {
+      flex-basis: 100%;
+      padding-left: 20px;  /* under the state text, past the dot */
+      font-size: 17px;
+    }
+    .hero-slide::before {
+      display: none;
+    }
+    .wave {
+      height: 48px;
+      gap: 2px;
+    }
+    .last-cmd-info {
+      white-space: normal;
     }
     .form-row {
       grid-template-columns: 1fr;
     }
-  }
-  @media (max-width: 640px) {
-    .header-left, .header-right {
+    .mic-row.select-row {
+      flex-wrap: wrap;
+    }
+    .mic-row.select-row select {
+      flex-basis: calc(100% - 44px);  /* the list and ↻ on one line, "Cek mikrofon" below */
+    }
+    .mic-row.select-row #micCheckBtn {
+      flex: 1 1 100%;
+    }
+    .mic-row.level-row {
+      flex-wrap: wrap;
+    }
+    .mic-row.level-row .mic-meter {
+      flex-basis: 100%;
+    }
+    .mic-row.level-row .mic-verdict {
+      flex: 1 1 0;
+    }
+    dl {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-areas:
+        "prev prev main main next next"
+        "undo undo undo stop stop stop";
+    }
+    .controls button {
+      padding: 9px 6px;
+    }
+    #prev { grid-area: prev; }
+    #next { grid-area: next; }
+    #undo { grid-area: undo; }
+    #stop { grid-area: stop; }
+    .controls .main-action {
+      grid-area: main;
+      min-width: 0;
+      margin: 0;
+    }
+
+    .drawer {
       width: 100%;
-      justify-content: space-between;
-    }
-    .profile-bar {
-      width: 100%;
-      justify-content: stretch;
-    }
-    .profile-btn {
-      flex: 1;
-      justify-content: center;
-    }
-    footer {
-      flex-direction: column;
-      gap: 10px;
-    }
-    .footer-left, .footer-right {
-      width: 100%;
-      justify-content: stretch;
-    }
-    .footer-left button, .footer-right button {
-      flex: 1;
-      justify-content: center;
+      max-width: 100%;
     }
   }
 </style>
@@ -965,49 +1326,149 @@
 
 <!-- Top Navigation Bar -->
 <header>
-  <div class="header-left">
+  <div class="header-inner">
     <div class="brand">
       <img src="logo.png" alt="Nex" class="logo">
     </div>
 
     <div class="header-divider"></div>
 
-    <div class="profile-bar" role="tablist" aria-label="Aplikasi Presentasi">
-      <button class="profile-btn" data-profile="canva" role="tab">Canva</button>
-      <button class="profile-btn active" data-profile="powerpoint" role="tab">PowerPoint</button>
-      <button class="profile-btn" data-profile="google_slides" role="tab">Google Slides</button>
+    <div class="profile-select" id="profileSelect">
+      <button type="button" class="profile-trigger" id="profileTrigger"
+              aria-haspopup="listbox" aria-expanded="false" aria-controls="profileMenu"
+              aria-label="Aplikasi presentasi: PowerPoint">
+        <img class="app-logo" id="profileTriggerLogo" src="microsoft-powerpoint-logo-png-svg.png" alt="">
+        <span id="profileTriggerLabel">PowerPoint</span>
+        <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <ul class="profile-menu" id="profileMenu" role="listbox" tabindex="-1" aria-label="Aplikasi presentasi">
+        <li class="profile-option" role="option" id="profileOpt-canva" data-profile="canva" aria-selected="false">
+          <img class="app-logo" src="canva.png" alt="">
+          <span class="profile-option-text">
+            <span class="profile-option-name">Canva</span>
+            <span class="profile-option-hint">Lompat slide dengan tombol panah</span>
+          </span>
+          <svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+        </li>
+        <li class="profile-option" role="option" id="profileOpt-powerpoint" data-profile="powerpoint" aria-selected="false">
+          <img class="app-logo" src="microsoft-powerpoint-logo-png-svg.png" alt="">
+          <span class="profile-option-text">
+            <span class="profile-option-name">PowerPoint</span>
+            <span class="profile-option-hint">Lompat slide dengan nomor</span>
+          </span>
+          <svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+        </li>
+        <li class="profile-option" role="option" id="profileOpt-google_slides" data-profile="google_slides" aria-selected="false">
+          <img class="app-logo" src="slides.png" alt="">
+          <span class="profile-option-text">
+            <span class="profile-option-name">Google Slides</span>
+            <span class="profile-option-hint">Lompat slide dengan nomor</span>
+          </span>
+          <svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+        </li>
+      </ul>
     </div>
 
-    <button id="openSettingsBtn" class="settings-btn" title="Pengaturan Pintasan & Mode Aplikasi">
-      <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
-      Pintasan
-    </button>
+    <div class="header-flags">
+      <span class="chip dry-run" id="dryrun" hidden>🧪 DRY RUN</span>
+      <span class="chip wake" id="wakeChip" title="Kata pemicu aktif: hanya ucapan yang diawali NEX yang dijalankan" hidden>Awali dengan <b>"NEX"</b></span>
+    </div>
 
-    <span id="state" class="pill" role="status">Belum mulai</span>
-  </div>
-
-  <div class="header-right">
-    <span class="chip dry-run" id="dryrun" hidden>🧪 DRY RUN</span>
-    <span class="chip wake" id="wakeChip" title="Kata pemicu aktif: hanya ucapan yang diawali NEX yang dijalankan" hidden>Awali dengan <b>"NEX"</b></span>
-    <span class="chip" id="rtfChip" hidden>RTF <b id="rtf">–</b></span>
-    <span class="chip">Latensi <b id="latency">–</b></span>
-    <span class="chip">Slide <b id="slide">–</b></span>
-    <span class="chip timer" id="timer" aria-label="Durasi sesi">00:00</span>
+    <div class="header-actions">
+      <button type="button" id="openCmdsBtn" class="header-btn" aria-haspopup="dialog" aria-controls="cmdDrawer" title="Daftar perintah suara">
+        <span class="help-mark" aria-hidden="true">?</span>
+        Perintah
+      </button>
+      <button type="button" id="openSettingsBtn" class="header-btn icon" aria-haspopup="dialog" aria-controls="appSettingsDrawer" aria-label="Pengaturan" title="Pengaturan pintasan, mode loncat & kata pemicu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      </button>
+    </div>
   </div>
 </header>
 
 <p id="notice" role="alert"></p>
 
-<!-- Main Workspace -->
+<!-- One centered column -->
 <main>
-  <!-- Left Column: Transkrip Live -->
+  <!-- Status hero: state, slide, voice wave, last command -->
+  <section class="card hero" id="hero" data-state="idle" aria-label="Status sesi">
+    <div class="session-line" id="sessionLine" hidden></div>
+
+    <div class="hero-status">
+      <span class="state-dot" aria-hidden="true"></span>
+      <span id="state" role="status">Siap</span>
+      <span id="slide" class="hero-slide"></span>
+    </div>
+
+    <div class="wave" id="level" role="meter" aria-label="Level suara mikrofon"
+         aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+
+    <div class="last-cmd" id="lastCmdLine" aria-live="polite">
+      <span class="last-cmd-main" id="lastCmd"></span>
+      <span class="last-cmd-info" id="lastCmdInfo">Ucapkan "lanjut", "balik", "slide tiga", atau "slide terakhir".</span>
+    </div>
+
+    <div class="hero-meta">
+      <span id="timer" aria-label="Durasi sesi">00:00</span>
+      · latensi <b id="latency">–</b><span id="rtfChip" hidden> · RTF <b id="rtf">–</b></span>
+    </div>
+  </section>
+
+  <!-- Before a session: setup -->
+  <section class="card" id="setupCard" aria-labelledby="s-label">
+    <div class="card-header">
+      <h2 class="label" id="s-label">Sesi baru</h2>
+    </div>
+    <div class="form-row">
+      <label class="field">
+        Judul sesi
+        <input id="title" value="Latihan presentasi" maxlength="200" placeholder="Judul presentasi">
+      </label>
+      <label class="field">
+        Jumlah slide (opsional)
+        <input id="total" type="number" min="1" max="500" placeholder="mis. 12">
+      </label>
+    </div>
+
+    <!-- Mic checker: pick the input NEX records from, see its level, test one phrase -->
+    <div class="mic-check">
+      <label for="micSelect">Mikrofon</label>
+      <div class="mic-row select-row">
+        <select id="micSelect">
+          <option value="">Bawaan sistem</option>
+        </select>
+        <button type="button" class="icon" id="micRefresh" aria-label="Muat ulang daftar mikrofon" title="Muat ulang daftar mikrofon">↻</button>
+        <button type="button" id="micCheckBtn">Cek mikrofon</button>
+      </div>
+      <div class="mic-row level-row">
+        <div class="mic-meter" id="micMeter" role="meter" aria-label="Level mikrofon"
+             aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-verdict="idle">
+          <div class="mic-meter-fill"></div>
+        </div>
+        <span class="mic-verdict" id="micVerdict" aria-live="polite" data-verdict="idle">Belum dicek</span>
+        <button type="button" id="micTestBtn" disabled title="Ucapkan satu perintah dan lihat apa yang didengar NEX">Tes</button>
+      </div>
+      <div class="mic-test-result" id="micTestResult" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- After a session: summary (in place of the setup card) -->
+  <section class="card" id="summary" aria-labelledby="sum-label" hidden>
+    <div class="card-header">
+      <h2 class="label" id="sum-label">Ringkasan sesi</h2>
+      <button type="button" class="link-btn" id="editSessionBtn">Ubah judul &amp; slide</button>
+    </div>
+    <dl id="summaryList"></dl>
+  </section>
+
+  <!-- Transcript -->
   <section class="card transcript-card" aria-labelledby="t-label">
     <div class="card-header">
       <h2 class="label" id="t-label">Transkrip live</h2>
       <span class="tag" id="transcribeStatus">Menunggu mikrofon</span>
     </div>
 
-    <div class="transcript-body">
+    <div class="transcript-body" id="transcriptBody">
       <div id="transcriptEmpty" class="empty-state">
         <div class="empty-icon">🎙️</div>
         <p class="empty-title">Menunggu suara...</p>
@@ -1018,80 +1479,42 @@
       <div id="partial" aria-hidden="true" style="display:none;"></div>
     </div>
   </section>
-
-  <!-- Right Column: Control & Cues -->
-  <aside>
-    <!-- Card 1: Perintah Terakhir & Level Suara -->
-    <section class="card" aria-labelledby="c-label">
-      <div class="card-header">
-        <h2 class="label" id="c-label">Perintah terakhir</h2>
-      </div>
-      <div class="cmd-display-box">
-        <div class="big" id="lastCmd">–</div>
-        <div class="muted" id="lastCmdInfo">Ucapkan "lanjut", "balik", "slide tiga", atau "slide terakhir".</div>
-      </div>
-
-      <div class="meter-section">
-        <div class="meter-header">
-          <span id="m-label">Level mikrofon</span>
-          <span id="meterPercent" style="font-family: var(--font); font-variant-numeric: tabular-nums;">0%</span>
-        </div>
-        <div class="meter" role="meter" aria-label="Level mikrofon" aria-labelledby="m-label" aria-valuemin="0" aria-valuemax="100">
-          <div id="level"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Card 2: Sesi & Ringkasan -->
-    <section class="card" aria-labelledby="s-label">
-      <div class="card-header">
-        <h2 class="label" id="s-label">Sesi</h2>
-      </div>
-      <div class="form-row">
-        <label class="field">
-          Judul Sesi
-          <input id="title" value="Latihan presentasi" maxlength="200" placeholder="Judul presentasi">
-        </label>
-        <label class="field">
-          Jumlah slide (opsional)
-          <input id="total" type="number" min="1" max="500" placeholder="mis. 12">
-        </label>
-      </div>
-
-      <div id="summary" hidden>
-        <h3 class="label" style="margin-bottom: 8px;">Ringkasan Sesi</h3>
-        <dl id="summaryList"></dl>
-      </div>
-    </section>
-
-    <!-- Card 3: Perintah Aktif Reference List -->
-    <section class="card cheatsheet-card" aria-labelledby="cs-label" id="cheatsheetCard">
-      <div class="card-header">
-        <h2 class="label" id="cs-label">Perintah aktif</h2>
-        <span class="tag" id="activeProfileTag">PowerPoint</span>
-      </div>
-      <div id="cmdList"></div>
-    </section>
-  </aside>
 </main>
 
 <!-- Bottom Action Bar -->
 <footer>
-  <div class="footer-left">
-    <button class="primary" id="start">Mulai sesi</button>
-    <button id="pause" disabled>Jeda</button>
-    <button class="danger" id="stop" disabled>Akhiri sesi</button>
-  </div>
-  <div class="footer-right">
+  <div class="controls">
     <button id="undo" disabled aria-label="Batalkan perpindahan slide terakhir" title="Kembali ke slide sebelum perpindahan terakhir (ucapkan &quot;batal&quot;)">↶ Batalkan</button>
     <button id="prev" disabled aria-label="Slide sebelumnya">← Mundur</button>
+    <button class="primary main-action" id="start">Mulai sesi</button>
+    <button class="accent main-action" id="pause" disabled hidden>Jeda</button>
     <button id="next" disabled aria-label="Slide berikutnya">Berikutnya →</button>
+    <button class="danger" id="stop" disabled>Akhiri sesi</button>
   </div>
 </footer>
 
-<!-- App Settings Slide-Over Drawer -->
+<!-- Shared overlay for both side sheets -->
 <div class="drawer-overlay" id="drawerOverlay" aria-hidden="true"></div>
-<aside class="drawer" id="appSettingsDrawer" aria-labelledby="drawerTitle" aria-hidden="true">
+
+<!-- Commands Side Sheet ("? Perintah") -->
+<aside class="drawer" id="cmdDrawer" role="dialog" aria-labelledby="cmdDrawerTitle" aria-hidden="true">
+  <div class="drawer-header">
+    <div>
+      <div class="drawer-title-row">
+        <h3 class="drawer-title" id="cmdDrawerTitle">Perintah aktif</h3>
+        <span class="tag" id="activeProfileTag">PowerPoint</span>
+      </div>
+      <div class="muted" style="font-size: 12px; margin-top: 2px;">Ucapkan salah satu kalimat di bawah.</div>
+    </div>
+    <button class="drawer-close" id="closeCmdDrawerBtn" aria-label="Tutup daftar perintah">&times;</button>
+  </div>
+  <div class="drawer-body">
+    <div id="cmdList" class="cheatsheet-card"></div>
+  </div>
+</aside>
+
+<!-- App Settings Side Sheet ("⚙") -->
+<aside class="drawer" id="appSettingsDrawer" role="dialog" aria-labelledby="drawerTitle" aria-hidden="true">
   <div class="drawer-header">
     <div>
       <h3 class="drawer-title" id="drawerTitle">Pengaturan Presentasi</h3>
@@ -1155,7 +1578,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const STATES = {
-  idle: "Belum mulai",
+  idle: "Siap",
   starting: "Memulai…",
   calibrating: "Kalibrasi kebisingan…",
   listening: "Mendengarkan",
@@ -1168,16 +1591,20 @@ const ACTIONS = {
   undo: "Batalkan",
   goto: "Ke slide"
 };
+const CMD_HINT = 'Ucapkan "lanjut", "balik", "slide tiga", atau "slide terakhir".';
 let state = "idle", startedAt = null, lastFinal = null;
 let currentProfile = "powerpoint";
 let disabledShortcuts = [];
 let profileData = null;
 let wakeWord = false;  // true: only "NEX <perintah>" is a command
+let slidesTotal = null;  // slide count of the running session, when known
+let sessionMic = "";  // mic the running session records from ("Bawaan sistem" = OS default)
+let micMissingNote = "";  // set when the saved mic was not connected at session start
 
 function setState(s) {
   state = s;
   $("state").textContent = STATES[s] || s;
-  $("state").classList.toggle("live", s === "listening");
+  $("hero").dataset.state = s;
 
   const running = !["idle", "stopped"].includes(s);
   $("start").disabled = running;
@@ -1185,9 +1612,16 @@ function setState(s) {
   $("undo").disabled = !running;
   $("pause").disabled = !["listening", "paused"].includes(s);
   $("pause").textContent = s === "paused" ? "Lanjutkan" : "Jeda";
+  // the middle of the bar: "Mulai sesi" before/after a session, "Jeda"/"Lanjutkan" during one
+  $("start").hidden = running;
+  $("pause").hidden = !running;
+  $("pause").classList.toggle("primary", s === "paused");
+  $("pause").classList.toggle("accent", s !== "paused");
   // settings are locked while a session runs (PUT /api/settings answers 409)
   $("wakeWordToggle").disabled = running;
   $("wakeWordLock").hidden = !running;
+  if (s !== "listening") resetWave();
+  updateSessionArea();
 
   // Update transcript status badge
   if (s === "listening") {
@@ -1208,15 +1642,35 @@ function setState(s) {
     $("transcribeStatus").style.borderColor = "var(--border)";
   }
 
+  if (!running) micMissingNote = "";
+  stateNotice(s);
+}
+
+// The notice for a session state; while starting/listening it keeps the "saved mic missing" note
+function stateNotice(s) {
+  const withMic = msg => notice([micMissingNote, msg].filter(Boolean).join(" "));
   if (s === "calibrating") {
-    notice("Diam 2 detik: Nex sedang mengukur kebisingan ruangan.");
+    withMic("Diam 2 detik: Nex sedang mengukur kebisingan ruangan.");
   } else if (s === "paused") {
     notice(`Dijeda: Nex tidak menjalankan perintah. Ucapkan "${wakeText("mulai")}" atau klik Lanjutkan.`);
   } else if (s === "listening") {
-    notice("Klik jendela presentasi sekarang agar tombol slide terkirim ke sana.");
-  } else if (s !== "starting") {
+    withMic("Klik jendela presentasi sekarang agar tombol slide terkirim ke sana.");
+  } else if (s === "starting") {
+    if (micMissingNote) notice(micMissingNote);
+  } else {
     notice("");
   }
+}
+
+// Setup card before a session, one line during it, the summary after it
+function updateSessionArea() {
+  const running = !["idle", "stopped"].includes(state);
+  const title = $("title").value.trim() || "Sesi";
+  const total = slidesTotal || parseInt($("total").value, 10) || null;
+  $("sessionLine").textContent = [title, total && `${total} slide`, sessionMic].filter(Boolean).join(" · ");
+  $("sessionLine").hidden = !running;
+  if (running) $("summary").hidden = true;
+  $("setupCard").hidden = running || !$("summary").hidden;
 }
 
 function notice(msg) {
@@ -1234,7 +1688,53 @@ setInterval(() => {
 }, 500);
 
 function slideText(slide, total) {
-  return slide ? (total ? `${slide} / ${total}` : `${slide}`) : "–";
+  return slide ? (total ? `slide ${slide} dari ${total}` : `slide ${slide}`) : "";
+}
+
+function showSlide(slide, total) {
+  if (total) slidesTotal = total;
+  $("slide").textContent = slideText(slide, total);
+  updateSessionArea();
+}
+
+// Last command line under the wave; tone "warn" marks a rejected command
+function showLastCmd(main, info, tone = "") {
+  $("lastCmd").textContent = main;
+  $("lastCmdInfo").textContent = info;
+  $("lastCmdLine").classList.toggle("warn", tone === "warn");
+}
+
+function cmdHint() {
+  return CMD_HINT.replace(/"([^"]+)"/g, (_, cmd) => `"${wakeText(cmd)}"`);
+}
+
+// --- Voice wave: a scrolling row of bars fed by "level" events ---
+const WAVE_BARS = 40;
+const waveLevels = new Array(WAVE_BARS).fill(0);
+const waveBars = Array.from({ length: WAVE_BARS }, () => {
+  const bar = document.createElement("span");
+  bar.className = "wave-bar";
+  $("level").append(bar);
+  return bar;
+});
+
+function drawWave() {
+  waveBars.forEach((bar, i) => {
+    bar.style.transform = `scaleY(${Math.max(0.07, waveLevels[i])})`;
+  });
+}
+
+function pushWave(pct) {
+  waveLevels.shift();
+  // a little jitter so steady speech still looks alive
+  waveLevels.push(pct > 2 ? Math.min(1, (pct / 100) * (0.75 + Math.random() * 0.5)) : 0);
+  drawWave();
+}
+
+function resetWave() {
+  waveLevels.fill(0);
+  drawWave();
+  $("level").setAttribute("aria-valuenow", 0);
 }
 
 function updateEmptyState() {
@@ -1243,7 +1743,6 @@ function updateEmptyState() {
 }
 
 function addFinal(ev) {
-  updateEmptyState();
   const li = document.createElement("li");
   const t = document.createElement("time");
   t.textContent = clock();
@@ -1259,7 +1758,9 @@ function addFinal(ev) {
   }
   li.append(t, body);
   $("transcript").append(li);
-  li.scrollIntoView({ behavior: "smooth", block: "end" });
+  updateEmptyState();
+  // scroll only the transcript box, so the status hero stays in view
+  $("transcriptBody").scrollTo({ top: $("transcriptBody").scrollHeight, behavior: "smooth" });
   lastFinal = body;
 }
 
@@ -1274,7 +1775,7 @@ function onEvent(ev) {
   switch (ev.type) {
     case "state":
       setState(ev.state);
-      if (ev.slide) $("slide").textContent = slideText(ev.slide, ev.slides_total);
+      if (ev.slide) showSlide(ev.slide, ev.slides_total);
       if (ev.state === "stopped" && ev.session_id) showSummary(ev.session_id);
       // a running session keeps the wake word it started with
       if (ev.wake_word !== undefined && ev.state !== "stopped" && ev.wake_word !== wakeWord) applyWakeWord(ev.wake_word);
@@ -1296,10 +1797,9 @@ function onEvent(ev) {
       break;
 
     case "command": {
-      $("slide").textContent = slideText(ev.slide, ev.slides_total);
-      $("lastCmd").textContent = `→ ${ev.slide}`;
+      showSlide(ev.slide, ev.slides_total);
       const lat = ev.latency != null ? `${ev.latency.toFixed(2)} s` : null;
-      $("lastCmdInfo").textContent = `${ACTIONS[ev.action]} · ${ev.source === "voice" ? "suara" : "tombol"}${lat ? " · " + lat : ""}`;
+      showLastCmd(`→ ${ev.slide}`, `${ACTIONS[ev.action]} · ${ev.source === "voice" ? "suara" : "tombol"}${lat ? " · " + lat : ""}`);
       if (lat) $("latency").textContent = lat;
       if (ev.source === "voice" && lastFinal) {
         lastFinal.append(badge(`${ACTIONS[ev.action]} → ${ev.slide}`, "cmd"));
@@ -1309,9 +1809,8 @@ function onEvent(ev) {
 
     case "shortcut": {
       const scLabel = getShortcutLabel(ev.shortcut);
-      $("lastCmd").textContent = scLabel;
       const lat = ev.latency != null ? `${ev.latency.toFixed(2)} s` : null;
-      $("lastCmdInfo").textContent = `${scLabel} · ${ev.source === "voice" ? "suara" : "tombol"}${lat ? " · " + lat : ""}`;
+      showLastCmd(scLabel, `${ev.source === "voice" ? "suara" : "tombol"}${lat ? " · " + lat : ""}`);
       if (lat) $("latency").textContent = lat;
       if (ev.source === "voice" && lastFinal) {
         lastFinal.append(badge(scLabel, "cmd"));
@@ -1321,7 +1820,7 @@ function onEvent(ev) {
 
     case "rejected": {
       const why = ev.reason || `Slide ${ev.slide} tidak ada, perintah diabaikan.`;
-      $("lastCmdInfo").textContent = why;
+      showLastCmd("", why, "warn");
       if (ev.source === "voice" && lastFinal) {
         lastFinal.append(badge(ev.action === "undo" ? "tidak ada yang bisa dibatalkan"
           : ev.reason ? "slide terakhir tidak diketahui" : `slide ${ev.slide} tidak ada`, "skip"));
@@ -1331,7 +1830,7 @@ function onEvent(ev) {
 
     case "control": {
       const label = ev.action === "pause" ? `Pendengaran dijeda (ucapkan "${wakeText("mulai")}")` : "Mendengarkan lagi";
-      $("lastCmdInfo").textContent = label;
+      showLastCmd("", label);
       if (lastFinal) lastFinal.append(badge(label, "cmd"));
       break;
     }
@@ -1339,22 +1838,32 @@ function onEvent(ev) {
     case "profile":
       currentProfile = ev.profile;
       disabledShortcuts = ev.disabled_shortcuts || [];
-      document.querySelectorAll(".profile-btn").forEach(b => {
-        b.classList.toggle("active", b.dataset.profile === ev.profile);
-      });
+      showProfile(ev.profile);
       loadCheatSheet();
       break;
 
     case "level": {
       const pct = Math.round(Math.min(100, ev.rms * 1500));
-      $("level").style.width = pct + "%";
-      $("meterPercent").textContent = pct + "%";
-      $("level").parentElement.setAttribute("aria-valuenow", pct);
+      $("level").setAttribute("aria-valuenow", pct);
+      if (["listening", "calibrating"].includes(state)) pushWave(pct);
       break;
     }
 
     case "error":
       notice("Masalah mikrofon: " + ev.message);
+      break;
+
+    case "mic_check":
+      setCheckRunning(ev.state === "running");
+      break;
+
+    case "mic_level":
+      if (!micCheckRunning) setCheckRunning(true);  // levels only come from a running check
+      showMicLevel(ev.rms, ev.verdict);
+      break;
+
+    case "mic_test":
+      showMicTest(ev);
       break;
   }
 }
@@ -1362,6 +1871,9 @@ function onEvent(ev) {
 function connect() {
   const ws = new WebSocket(`ws://${location.host}/ws`);
   ws.onmessage = m => onEvent(JSON.parse(m.data));
+  // the ws does not replay the check: a "stopped" may have been missed while it was down, so show
+  // the checker as stopped; if the check still runs, its next mic_level marks it running again
+  ws.onopen = () => setCheckRunning(false);
   ws.onclose = () => setTimeout(connect, 1000);
 }
 connect();
@@ -1375,7 +1887,11 @@ async function api(path, body) {
   if (body && typeof body === "object" && !opts.method) opts.method = "POST";
   const r = await fetch(path, opts);
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : r.statusText);
+  if (!r.ok) {
+    const err = new Error(typeof data.detail === "string" ? data.detail : r.statusText);
+    err.status = r.status;
+    throw err;
+  }
   return data;
 }
 
@@ -1544,18 +2060,92 @@ async function toggleShortcut(id, enabled) {
     disabled_shortcuts: disabledShortcuts
   });
   loadCheatSheet();
+  restartCheck();
 }
 
-// App Profile Switch Buttons
-document.querySelectorAll(".profile-btn").forEach(btn => {
-  btn.addEventListener("click", async () => {
-    currentProfile = btn.dataset.profile;
-    disabledShortcuts = [];
-    document.querySelectorAll(".profile-btn").forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
-    await apiPut("/api/profile", { profile: currentProfile, disabled_shortcuts: [] });
-    loadCheatSheet();
-  });
+// --- Presentation-app dropdown (Canva / PowerPoint / Google Slides) ---
+const profileSelect = $("profileSelect");
+const profileTrigger = $("profileTrigger");
+const profileMenu = $("profileMenu");
+const profileOptions = [...profileMenu.querySelectorAll(".profile-option")];
+let focusedOption = -1;
+
+function showProfile(profile) {
+  // mark the chosen app in the trigger and the menu
+  const opt = profileOptions.find(o => o.dataset.profile === profile) || profileOptions[1];
+  const name = opt.querySelector(".profile-option-name").textContent;
+  $("profileTriggerLogo").src = opt.querySelector(".app-logo").getAttribute("src");
+  $("profileTriggerLabel").textContent = name;
+  profileTrigger.setAttribute("aria-label", `Aplikasi presentasi: ${name}`);
+  profileOptions.forEach(o => o.setAttribute("aria-selected", String(o === opt)));
+}
+
+function focusOption(i) {
+  focusedOption = (i + profileOptions.length) % profileOptions.length;
+  profileOptions.forEach((o, j) => o.classList.toggle("focused", j === focusedOption));
+  profileMenu.setAttribute("aria-activedescendant", profileOptions[focusedOption].id);
+}
+
+function openProfileMenu() {
+  profileSelect.classList.add("open");
+  profileTrigger.setAttribute("aria-expanded", "true");
+  focusOption(profileOptions.findIndex(o => o.getAttribute("aria-selected") === "true"));
+  profileMenu.focus();
+}
+
+function closeProfileMenu(refocus = true) {
+  if (!profileSelect.classList.contains("open")) return;
+  profileSelect.classList.remove("open");
+  profileTrigger.setAttribute("aria-expanded", "false");
+  profileOptions.forEach(o => o.classList.remove("focused"));
+  if (refocus) profileTrigger.focus();
+}
+
+async function chooseProfile(profile) {
+  closeProfileMenu();
+  if (profile === currentProfile) return;
+  const previous = currentProfile;
+  currentProfile = profile;
+  disabledShortcuts = [];
+  showProfile(profile);
+  try {
+    await apiPut("/api/profile", { profile, disabled_shortcuts: [] });
+    restartCheck();
+  } catch (err) {
+    currentProfile = previous;  // the server kept the old app: show that again
+    showProfile(previous);
+    console.warn("Could not switch app:", err);
+  }
+  loadCheatSheet();
+}
+
+profileTrigger.addEventListener("click", () =>
+  profileSelect.classList.contains("open") ? closeProfileMenu() : openProfileMenu());
+profileTrigger.addEventListener("keydown", e => {
+  if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
+    e.preventDefault();
+    openProfileMenu();
+  }
+});
+profileMenu.addEventListener("keydown", e => {
+  if (e.key === "ArrowDown") { e.preventDefault(); focusOption(focusedOption + 1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); focusOption(focusedOption - 1); }
+  else if (e.key === "Home") { e.preventDefault(); focusOption(0); }
+  else if (e.key === "End") { e.preventDefault(); focusOption(profileOptions.length - 1); }
+  else if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    chooseProfile(profileOptions[focusedOption].dataset.profile);
+  } else if (e.key === "Escape" || e.key === "Tab") {
+    if (e.key === "Escape") e.preventDefault();
+    closeProfileMenu(e.key === "Escape");
+  }
+});
+profileOptions.forEach((o, i) => {
+  o.addEventListener("mousemove", () => { if (focusedOption !== i) focusOption(i); });
+  o.addEventListener("click", () => chooseProfile(o.dataset.profile));
+});
+document.addEventListener("click", e => {
+  if (!profileSelect.contains(e.target)) closeProfileMenu(false);
 });
 
 // --- Wake word ("NEX ...") ---
@@ -1574,11 +2164,9 @@ function applyWakeWord(on, reload = true) {
     c.dataset.cmd = c.dataset.cmd || c.textContent.replace(/"/g, "");
     c.textContent = `"${wakeText(c.dataset.cmd)}"`;
   });
-  if ($("lastCmd").textContent === "–") {
-    $("lastCmdInfo").dataset.hint = $("lastCmdInfo").dataset.hint || $("lastCmdInfo").textContent;
-    $("lastCmdInfo").textContent = wakeWord
-      ? $("lastCmdInfo").dataset.hint.replace(/"([^"]+)"/g, (_, cmd) => `"${wakeText(cmd)}"`)
-      : $("lastCmdInfo").dataset.hint;
+  // no command yet: the hint under the wave gets the prefix as well
+  if (!$("lastCmd").textContent && !$("lastCmdLine").classList.contains("warn")) {
+    $("lastCmdInfo").textContent = cmdHint();
   }
   if (reload) loadCheatSheet();
 }
@@ -1588,6 +2176,7 @@ $("wakeWordToggle").addEventListener("change", async (e) => {
   try {
     const s = await apiPut("/api/settings", { wake_word: want });
     applyWakeWord(s.wake_word);
+    restartCheck();
   } catch (err) {
     e.target.checked = wakeWord;  // not saved: show the value that is really in use
     notice(["idle", "stopped"].includes(state)
@@ -1596,22 +2185,38 @@ $("wakeWordToggle").addEventListener("change", async (e) => {
   }
 });
 
-// Settings Drawer Handlers
-function openDrawer() {
-  $("appSettingsDrawer").classList.add("open");
+// Side sheets: settings ("⚙") and commands ("? Perintah") share one overlay
+let openSheet = null, sheetTrigger = null;
+function openDrawer(id, trigger) {
+  if (openSheet && openSheet !== id) closeDrawer(false);
+  openSheet = id;
+  sheetTrigger = trigger || null;
+  $(id).classList.add("open");
   $("drawerOverlay").classList.add("open");
-  $("appSettingsDrawer").setAttribute("aria-hidden", "false");
+  $(id).setAttribute("aria-hidden", "false");
   $("drawerOverlay").setAttribute("aria-hidden", "false");
+  $(id).querySelector(".drawer-close").focus();
 }
-function closeDrawer() {
-  $("appSettingsDrawer").classList.remove("open");
+function closeDrawer(refocus = true) {
+  if (!openSheet) return;
+  $(openSheet).classList.remove("open");
   $("drawerOverlay").classList.remove("open");
-  $("appSettingsDrawer").setAttribute("aria-hidden", "true");
+  $(openSheet).setAttribute("aria-hidden", "true");
   $("drawerOverlay").setAttribute("aria-hidden", "true");
+  if (refocus && sheetTrigger) sheetTrigger.focus();
+  openSheet = sheetTrigger = null;
 }
-$("openSettingsBtn").addEventListener("click", openDrawer);
-$("closeDrawerBtn").addEventListener("click", closeDrawer);
-$("drawerOverlay").addEventListener("click", closeDrawer);
+$("openSettingsBtn").addEventListener("click", e => openDrawer("appSettingsDrawer", e.currentTarget));
+$("openCmdsBtn").addEventListener("click", e => openDrawer("cmdDrawer", e.currentTarget));
+$("closeDrawerBtn").addEventListener("click", () => closeDrawer());
+$("closeCmdDrawerBtn").addEventListener("click", () => closeDrawer());
+$("drawerOverlay").addEventListener("click", () => closeDrawer());
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && openSheet) {
+    e.preventDefault();
+    closeDrawer();
+  }
+});
 
 // Jump mode radio change in drawer
 document.querySelectorAll('input[name="jumpModeRadio"]').forEach(radio => {
@@ -1627,11 +2232,227 @@ document.querySelectorAll('input[name="jumpModeRadio"]').forEach(radio => {
   });
 });
 
+// --- Mic checker ("Mikrofon" in the "Sesi baru" card) ---
+// The session records from the SAVED device_name, the check from the name it is given: every
+// check first saves the selected name, so the two can never use different mics.
+const MIC_VERDICTS = {
+  calibrating: "Mengukur kebisingan…",
+  silent: "Coba bicara",
+  quiet: "Terlalu pelan, dekatkan mikrofon",
+  good: "Bagus",
+  no_signal: "Tidak ada sinyal"
+};
+// exact zeros from the mic: the OS gives NEX no mic access (not a quiet room); too long for the
+// verdict column, so it is shown in full on the line below
+const MIC_NO_SIGNAL_HINT = "Tidak ada sinyal sama sekali: izinkan akses mikrofon untuk NEX "
+  + "(macOS: Pengaturan Sistem › Privasi & Keamanan › Mikrofon; Windows: Privasi › Mikrofon), lalu cek lagi.";
+const MIC_ACTIONS = { last: "Slide terakhir", pause: "Jeda pendengaran", resume: "Lanjutkan pendengaran" };
+let micCheckRunning = false;  // tracked from POST answers and mic_check events (the ws does not replay it)
+let micTesting = false;
+let micBusy = false;  // a save/start/stop/refresh request is in flight
+let micSaved = "";  // the device_name the server has saved ("" = system default)
+
+function micActionLabel(action) {
+  const [kind, arg] = action.split(/:(.*)/);
+  if (kind === "goto") return `${ACTIONS.goto} ${arg}`;
+  if (kind === "shortcut") return getShortcutLabel(arg);
+  return ACTIONS[kind] || MIC_ACTIONS[kind] || action;
+}
+
+function renderMicControls() {
+  $("micSelect").disabled = $("micRefresh").disabled = $("micCheckBtn").disabled = micBusy;
+  $("micCheckBtn").textContent = micCheckRunning ? "Stop" : "Cek mikrofon";
+  $("micTestBtn").disabled = micBusy || !micCheckRunning || micTesting;
+}
+
+function showMicLevel(rms, verdict) {
+  const pct = Math.round(Math.min(100, rms * 1500));
+  $("micMeter").querySelector(".mic-meter-fill").style.width = `${pct}%`;
+  $("micMeter").setAttribute("aria-valuenow", pct);
+  $("micMeter").dataset.verdict = $("micVerdict").dataset.verdict = verdict;
+  setText($("micVerdict"), MIC_VERDICTS[verdict] || "");  // aria-live: only announce changes
+  if (!micTesting) {  // a running test (or its result) owns the line below
+    const line = $("micTestResult").textContent;
+    if (verdict === "no_signal" && !line) showMicTestResult(MIC_NO_SIGNAL_HINT, "warn");
+    else if (verdict !== "no_signal" && line === MIC_NO_SIGNAL_HINT) showMicTestResult("");
+  }
+}
+
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+
+function setCheckRunning(on) {
+  micCheckRunning = on;
+  if (!on) {  // reset the checker: meter empty, no verdict, no test
+    micTesting = false;
+    showMicLevel(0, "idle");
+    setText($("micVerdict"), "Belum dicek");
+    showMicTestResult("");
+  } else if ($("micVerdict").dataset.verdict === "idle") {
+    showMicLevel(0, "calibrating");
+  }
+  renderMicControls();
+}
+
+function showMicTestResult(text, tone = "") {
+  setText($("micTestResult"), text);  // aria-live too
+  $("micTestResult").className = `mic-test-result${tone ? " " + tone : ""}`;
+}
+
+function showMicTest(ev) {
+  micTesting = ev.stage !== "result";
+  renderMicControls();
+  if (ev.stage === "loading") showMicTestResult("Memuat model…");
+  else if (ev.stage === "calibrating") showMicTestResult("Diam sebentar…");
+  else if (ev.stage === "listening") showMicTestResult(`Ucapkan "${wakeText("lanjut")}"`);
+  else if (ev.error) showMicTestResult("Model gagal dimuat: " + ev.error, "warn");
+  else if (ev.reason === "no_signal") showMicTestResult(MIC_NO_SIGNAL_HINT, "warn");
+  else if (ev.reason === "unrecognized") showMicTestResult("Suara terdengar, tapi tidak ada kata yang dikenali", "warn");
+  else if (!ev.text) showMicTestResult("Tidak ada suara terdengar", "warn");
+  else if (ev.ok && ev.action) showMicTestResult(`"${ev.text}" → ${micActionLabel(ev.action)}\u00a0✓`, "ok");
+  else showMicTestResult(`"${ev.text}" · Tidak dikenali sebagai perintah`, "warn");
+}
+
+function renderMicList(data) {
+  const sel = $("micSelect");
+  const opts = [new Option("Bawaan sistem", "")];
+  for (const m of data.microphones || []) {
+    opts.push(new Option(m.default ? `${m.name} (bawaan sistem)` : m.name, m.name));
+  }
+  if (data.selected && !opts.some(o => o.value === data.selected)) {
+    // the saved mic: "(tidak terhubung)" when it is not plugged in (or the list could not be read)
+    opts.push(new Option(data.selected_missing ? `${data.selected} (tidak terhubung)` : data.selected, data.selected));
+  }
+  sel.replaceChildren(...opts);
+  micSaved = data.selected || "";
+  sel.value = micSaved;
+}
+
+async function loadMics(refresh = false, fallback = false) {
+  try {
+    renderMicList(await api(`/api/microphones?refresh=${refresh ? 1 : 0}`));
+  } catch (e) {
+    // 409: a mic is open (a session, or a check in another tab), so it can't re-scan: show the cached list
+    if (fallback && e.status === 409) return loadMics(false);
+    notice(e.message);
+    if (!refresh || fallback) {  // still show the saved choice, so a check can't silently overwrite it
+      const s = await api("/api/settings").catch(() => ({}));
+      renderMicList({ microphones: [], selected: s.device_name || "" });
+    }
+  }
+}
+
+// one mic request at a time; the controls are disabled meanwhile
+async function micRequest(fn) {
+  if (micBusy) return;
+  micBusy = true;
+  renderMicControls();
+  try {
+    await fn();
+  } catch (e) {
+    notice(e.message);
+  } finally {
+    micBusy = false;
+    renderMicControls();
+  }
+}
+
+// save the choice, and only then open that same mic for a check
+function startCheck() {
+  return micRequest(async () => {
+    const name = $("micSelect").value;
+    try {
+      const s = await apiPut("/api/settings", { device_name: name });
+      micSaved = s.device_name || "";
+    } catch (e) {
+      $("micSelect").value = micSaved;  // not saved: show the mic the session would really use
+      throw e;
+    }
+    showMicTestResult("");
+    let r;
+    try {
+      r = await api("/api/mic/check", { device_name: name });
+    } catch (e) {
+      // e.g. 404: the server already stopped an earlier check on the previous mic; make sure it is off
+      if (micCheckRunning) {
+        await api("/api/mic/check/stop", {}).catch(() => stopCheckBeacon());
+        setCheckRunning(false);
+      }
+      throw e;
+    }
+    if (r.error) notice("Masalah mikrofon: " + r.error);
+    else if (r.state === "running") clearMicNotice();
+    setCheckRunning(r.state === "running");
+    if (document.hidden) leavePage();  // the page was left while the mic opened
+  });
+}
+
+function stopCheck() {
+  return micRequest(async () => {
+    await api("/api/mic/check/stop", {});
+    setCheckRunning(false);
+    clearMicNotice();
+  });
+}
+
+function clearMicNotice() {
+  if ($("notice").textContent.startsWith("Masalah mikrofon")) notice("");
+}
+
+function stopCheckBeacon() {
+  navigator.sendBeacon("/api/mic/check/stop");
+}
+
+// the check snapshots the app and wake word: start it again so "Tes" parses like a session would
+function restartCheck() {
+  if (micCheckRunning) startCheck();
+}
+
+$("micSelect").addEventListener("change", startCheck);
+$("micCheckBtn").addEventListener("click", () => micCheckRunning ? stopCheck() : startCheck());
+$("micRefresh").addEventListener("click", () => micRequest(async () => {
+  if (micCheckRunning) {  // PortAudio can only re-scan while no mic is open
+    await api("/api/mic/check/stop", {});
+    setCheckRunning(false);
+  }
+  await loadMics(true);
+}));
+$("micTestBtn").addEventListener("click", () => run(async () => {
+  micTesting = true;
+  renderMicControls();
+  showMicTestResult("Memuat model…");
+  try {
+    await api("/api/mic/check/test", {});
+  } catch (e) {
+    micTesting = false;
+    showMicTestResult("");
+    // 409 "Cek mikrofon belum berjalan": the check already ended (a missed event), so reset it
+    if (/belum berjalan/.test(e.message)) setCheckRunning(false);
+    else renderMicControls();
+    throw e;
+  }
+}));
+
+// leaving the page (or hiding it) closes the mic, so the OS mic indicator turns off
+function leavePage() {
+  stopCheckBeacon();
+  setCheckRunning(false);  // don't rely on the ws "stopped" event: it may never arrive
+}
+window.addEventListener("pagehide", leavePage);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) leavePage();
+});
+
 // --- Session Controls ---
 $("start").onclick = () => run(async () => {
   $("transcript").replaceChildren();
   $("summary").hidden = true;
-  $("lastCmd").textContent = "–";
+  slidesTotal = null;
+  sessionMic = "";
+  micMissingNote = "";
+  $("slide").textContent = "";
+  showLastCmd("", cmdHint());
   updateEmptyState();
 
   setState("starting");
@@ -1644,7 +2465,13 @@ $("start").onclick = () => run(async () => {
       slides_total: total > 0 ? total : null
     });
     startedAt = Date.now();
-    $("slide").textContent = slideText(info.slide, info.slides_total);
+    setCheckRunning(false);  // the server stopped any running check before opening the mic
+    sessionMic = info.mic || "";
+    if (info.mic_missing) {
+      micMissingNote = `Mikrofon "${info.mic_missing}" tidak terhubung, memakai bawaan sistem.`;
+      stateNotice(state);
+    }
+    showSlide(info.slide, info.slides_total);
     if (info.wake_word !== undefined && info.wake_word !== wakeWord) applyWakeWord(info.wake_word);
   } catch (e) {
     setState("idle");
@@ -1669,14 +2496,25 @@ async function showSummary(id) {
     ["Latensi P95", f(s.latency_p95)],
     ["Real-time factor", f(s.rtf, "")]
   ];
-  $("summaryList").replaceChildren(...rows.flatMap(([k, v]) => {
+  $("summaryList").replaceChildren(...rows.map(([k, v]) => {
+    const item = document.createElement("div");
     const dt = document.createElement("dt");
     dt.textContent = k;
     const dd = document.createElement("dd");
     dd.textContent = v;
-    return [dt, dd];
+    item.append(dt, dd);
+    return item;
   }));
+  if (!["idle", "stopped"].includes(state)) return;  // a new session already started
   $("summary").hidden = false;
+  updateSessionArea();
+}
+
+// "Ubah judul & slide": back from the summary to the setup card
+$("editSessionBtn").onclick = () => {
+  $("summary").hidden = true;
+  updateSessionArea();
+  $("title").focus();
 }
 
 // Initial state and cheat-sheet load
@@ -1685,17 +2523,20 @@ async function showSummary(id) {
     const st = await (await fetch("/api/status")).json();
     if (st.dry_run) $("dryrun").hidden = false;
     currentProfile = st.profile || "powerpoint";
-    document.querySelectorAll(".profile-btn").forEach(b => {
-      b.classList.toggle("active", b.dataset.profile === currentProfile);
-    });
+    showProfile(currentProfile);
     const running = st.session && !["idle", "stopped"].includes(st.session.state);
     applyWakeWord(running && st.session.wake_word !== undefined
       ? st.session.wake_word : (st.settings || {}).wake_word, false);
+    if (running && st.session.mic) {
+      sessionMic = st.session.mic;
+      updateSessionArea();
+    }
   } catch (e) {
     console.warn("status fetch failed:", e);
   }
   updateEmptyState();
   loadCheatSheet();
+  loadMics(true, true);  // re-scanned list only: no mic is opened until the presenter asks for a check
 })();
 </script>
 </body>

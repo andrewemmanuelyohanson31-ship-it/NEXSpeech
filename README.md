@@ -59,6 +59,7 @@ You should see `96 passed`. If not, stop here and send the error to the team.
 python -m nex.try_mic --list
 ```
 Note the number of the mic you want. The one marked `<- default` is used unless you choose another.
+In the web page you can also check a mic before a session: in the "Sesi baru" card, pick it under **Mikrofon** (the check starts at once and the choice is saved for the next session) or press **Cek mikrofon**, and watch the live level bar ("Mengukur kebisingan…" while it measures the room, then "Bagus", "Terlalu pelan, dekatkan mikrofon" or "Coba bicara"). "Tidak ada sinyal" means NEX gets no audio at all: allow microphone access for NEX (macOS: System Settings › Privacy & Security › Microphone; Windows: Privacy › Microphone) and check again. Then press **Tes** and say a command such as "lanjut" to see what NEX heard, e.g. `"lanjut" → Slide berikutnya ✓` ("Suara terdengar, tapi tidak ada kata yang dikenali" = it heard sound but no words). The list is re-read when the page opens, and the saved mic is looked up again whenever a check or session starts; **↻** re-reads it by hand after you plug in a mic. No keys are pressed during a check. It stops when you press **Stop**, after 20 s without a test, when you leave the page, and when a session starts.
 
 ### Step 5: Test 1, in the terminal (no slides, no keys pressed)
 ```bash
@@ -178,10 +179,11 @@ Other rules:
 |---|---|
 | Live session | `WS /ws` (events `partial`, `final`, `command`, `rejected`, `state`, `level`, `error`), `POST /api/session/start · pause · resume · stop · action` |
 | Home / Setup | `GET /api/status` (model, microphones, session), `POST /api/model/load` |
+| Mic checker | `GET /api/microphones?refresh=` (input names of the default host API, without Windows' "Sound Mapper" entries; saved one, `selected_missing`; refresh re-scans PortAudio and is refused with 409 while a mic is open; check and session starts re-scan on their own), `POST /api/mic/check` `{"device_name"}` (409 during a session, 404 unknown mic, restarts a running check), `POST /api/mic/check/test` (one test phrase; 409 without a check or while a test runs), `POST /api/mic/check/stop` (no body needed, works with `navigator.sendBeacon`; waits for a check that is starting). `WS /ws` events `mic_check` (running/stopped), `mic_level` (`rms`, `verdict` calibrating/silent/quiet/good/no_signal), `mic_test` (`stage` loading/calibrating/listening/result, `text`, `action`, `ok`; an empty result has `reason` silence/unrecognized/no_signal) |
 | Naskah | `GET/POST /api/scripts`, `GET/PUT/DELETE /api/scripts/{id}` (`vocab` is added to the Whisper prompt) |
 | Riwayat | `GET /api/sessions`, `GET /api/sessions/{id}` (duration, voice/manual commands, latency P50/P95, RTF, events) |
 | Review | `GET/POST /api/feedback` (participant code U1…, 1–5 ratings, open answers) |
-| Pengaturan | `GET/PUT /api/settings` (`model` tiny/base/small/medium, `language` id/en/"" = auto, `chunk_s`, `silence_s`, `jump_mode` number/arrows, `device`, `wake_word` true/false) |
+| Pengaturan | `GET/PUT /api/settings` (`model` tiny/base/small/medium, `language` id/en/"" = auto, `chunk_s`, `silence_s`, `jump_mode` number/arrows, `device_name` ("" = system default), `wake_word` true/false) |
 
 Only text is stored (`data/nex.db`). Audio is never saved by the app.
 

@@ -5,6 +5,7 @@ import numpy as np
 from fastapi.testclient import TestClient
 
 from nex.app import app
+from test_audio import FakeSD, dev
 from test_recognizer import loud, quiet
 
 
@@ -22,8 +23,10 @@ class FakeTranscriber:
 class FakeMic:
     def __init__(self, blocks):
         self.blocks = list(blocks)
+        self.device = "unset"
 
     def __call__(self, device=None):
+        self.device = device
         return self
 
     def __enter__(self):
@@ -455,3 +458,184 @@ def test_wake_word_resume_needs_nex(monkeypatch):
     assert types == [("control", "pause"), ("control", "resume"), ("command", "next")]
     finals = [e["text"] for e in s["events"] if e["type"] == "final"]
     assert "mulai" not in finals and "lanjut" not in finals  # paused: not stored
+
+
+# --- saved microphone (device_name) ----------------------------------------------
+def _fake_sd(monkeypatch):
+    fake = FakeSD()
+    monkeypatch.setattr("nex.audio._sd", lambda: fake)
+    return fake
+
+
+def _run_session(c, saved):
+    """Start a session with the saved mic name; return (start response, mic_factory), then stop."""
+    fake = FakeTranscriber()
+    app.state.transcriber_factory = lambda **kw: fake
+    app.state.transcriber = None
+    app.state.mic_factory = FakeMic([])
+    c.put("/api/settings", json={"device_name": saved})
+    r = c.post("/api/session/start", json={"title": "mic", "slides_total": 3})
+    assert r.status_code == 201
+    assert wait_for(lambda: app.state.mic_factory.device != "unset")
+    return r.json(), app.state.mic_factory
+
+
+def test_device_name_round_trip(monkeypatch):
+    _fake_sd(monkeypatch)
+    c = TestClient(app)
+    try:
+        c.put("/api/settings", json={"device_name": "Samsung USB C Earphone"})
+        body = c.get("/api/microphones").json()
+        assert body["selected"] == "Samsung USB C Earphone" and body["selected_missing"] is False
+        assert body["microphones"] == [{"name": "Samsung USB C Earphone", "default": False},
+                                       {"name": "MacBook Microphone", "default": True}]
+        c.put("/api/settings", json={"device_name": ""})
+        body = c.get("/api/microphones").json()
+        assert body["selected"] == "" and body["selected_missing"] is False
+    finally:
+        c.put("/api/settings", json={"device_name": ""})
+
+
+def test_microphones_flags_missing_selection(monkeypatch):
+    _fake_sd(monkeypatch)
+    c = TestClient(app)
+    try:
+        c.put("/api/settings", json={"device_name": "Gone Mic"})
+        body = c.get("/api/microphones").json()
+        assert body["selected"] == "Gone Mic" and body["selected_missing"] is True
+    finally:
+        c.put("/api/settings", json={"device_name": ""})
+
+
+def test_microphones_dedupes_names(monkeypatch):
+    # two identical mics in one host API: one entry, default if either one is
+    monkeypatch.setattr("nex.audio._sd", lambda: FakeSD([dev("Mic A"), dev("Mic B"), dev("Mic A")], 2))
+    mics = TestClient(app).get("/api/microphones").json()["microphones"]
+    assert mics == [{"name": "Mic A", "default": True}, {"name": "Mic B", "default": False}]
+
+
+def test_microphones_lists_one_host_api(monkeypatch):
+    """Windows: only the default host API (MME) and no "Sound Mapper": one entry per mic."""
+    monkeypatch.setattr("nex.audio._sd", lambda: FakeSD(
+        [dev("Microsoft Sound Mapper - Input"), dev("Microphone (USB Mic)"),
+         dev("Microphone (USB Mic)", hostapi=1), dev("Mic (USB Mic) WDM", hostapi=3)], 1))
+    mics = TestClient(app).get("/api/microphones").json()["microphones"]
+    assert mics == [{"name": "Microphone (USB Mic)", "default": True}]
+
+
+def test_session_uses_saved_mic_by_name(monkeypatch):
+    _fake_sd(monkeypatch)
+    with TestClient(app) as c:
+        try:
+            info, mic = _run_session(c, "Samsung USB C Earphone")
+            assert mic.device == 0
+            assert info["mic"] == "Samsung USB C Earphone" and "mic_missing" not in info
+        finally:
+            c.post("/api/session/stop")
+            c.put("/api/settings", json={"device_name": ""})
+
+
+def test_session_falls_back_when_saved_mic_missing(monkeypatch):
+    _fake_sd(monkeypatch)
+    with TestClient(app) as c:
+        try:
+            info, mic = _run_session(c, "Gone Mic")
+            assert mic.device is None
+            assert info["mic"] == "Bawaan sistem" and info["mic_missing"] == "Gone Mic"
+        finally:
+            c.post("/api/session/stop")
+            c.put("/api/settings", json={"device_name": ""})
+
+
+def test_refresh_refused_while_mic_open(monkeypatch):
+    fake = _fake_sd(monkeypatch)
+    with TestClient(app) as c:
+        try:
+            _run_session(c, "")
+            n = fake.terminated  # the session start itself re-scanned, before opening the mic
+            assert c.get("/api/microphones?refresh=1").status_code == 409
+            assert fake.terminated == n
+        finally:
+            c.post("/api/session/stop")
+        assert c.get("/api/microphones?refresh=1").status_code == 200
+
+
+# --- the device list is re-scanned whenever no stream is open ----------------------
+def _session_device(c, fake, saved, change):
+    """Save `saved`, change the hardware (no manual refresh), start a session; return (info, device)."""
+    try:
+        c.put("/api/settings", json={"device_name": saved})
+        change(fake)
+        return _run_session(c, saved)
+    finally:
+        c.post("/api/session/stop")
+        c.put("/api/settings", json={"device_name": ""})
+
+
+def test_session_start_sees_unplugged_mic(monkeypatch):
+    fake = _fake_sd(monkeypatch)
+    with TestClient(app) as c:
+        info, mic = _session_device(c, fake, "Samsung USB C Earphone",
+                                    lambda f: f.unplug("Samsung USB C Earphone"))
+    assert mic.device is None
+    assert info["mic"] == "Bawaan sistem" and info["mic_missing"] == "Samsung USB C Earphone"
+
+
+def test_session_start_sees_plugged_mic(monkeypatch):
+    fake = _fake_sd(monkeypatch)
+    with TestClient(app) as c:
+        info, mic = _session_device(c, fake, "New Mic", lambda f: f.plug(dev("New Mic")))
+    assert mic.device == 3 and info["mic"] == "New Mic" and "mic_missing" not in info
+
+
+def test_session_start_uses_current_index(monkeypatch):
+    """Unplugging a mic shifts the indexes: a stale index would open a different mic."""
+    fake = _fake_sd(monkeypatch)
+    with TestClient(app) as c:
+        _, mic = _session_device(c, fake, "MacBook Microphone", lambda f: f.unplug("Samsung USB C Earphone"))
+    assert mic.device == 1  # was 2 before the re-scan
+
+
+def test_session_start_follows_new_system_default(monkeypatch):
+    """"Bawaan sistem" (device None) opens PortAudio's default, which is only updated by a re-scan."""
+    fake = _fake_sd(monkeypatch)
+    fake.plug(dev("USB Mic"))
+    fake.set_default("USB Mic")
+    seen = {}
+
+    class Spy(FakeMic):
+        def __call__(self, device=None):
+            seen["default"] = fake.devices[fake.default.device[0]]["name"]
+            return super().__call__(device)
+
+    with TestClient(app) as c:
+        app.state.mic_factory = Spy([])
+        app.state.transcriber_factory = lambda **kw: FakeTranscriber()
+        app.state.transcriber = None
+        try:
+            assert c.post("/api/session/start", json={"title": "x"}).status_code == 201
+            assert wait_for(lambda: "default" in seen)
+        finally:
+            c.post("/api/session/stop")
+    assert seen["default"] == "USB Mic"
+
+
+def test_session_mic_open_error_is_explained(monkeypatch):
+    seen = []
+    monkeypatch.setattr("nex.app.emit", seen.append)
+
+    def unplugged(device=None):
+        raise OSError("Error opening InputStream: Invalid device [PaErrorCode -9996]")
+
+    app.state.mic_factory = unplugged
+    app.state.transcriber_factory = lambda **kw: FakeTranscriber()
+    app.state.transcriber = None
+    with TestClient(app) as c:
+        try:
+            assert c.post("/api/session/start", json={"title": "x"}).status_code == 201
+            assert wait_for(lambda: any(e["type"] == "error" for e in seen))
+        finally:
+            c.post("/api/session/stop")
+    err = next(e for e in seen if e["type"] == "error")
+    assert err["message"] == ("Mikrofon tidak bisa dibuka (dicabut?). Tekan ↻ lalu pilih lagi. "
+                              "(Error opening InputStream: Invalid device [PaErrorCode -9996])")

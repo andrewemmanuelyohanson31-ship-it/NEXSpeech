@@ -5,6 +5,7 @@ import time
 
 from . import keys
 from .asr import StreamingRecognizer, rms
+from .audio import open_error
 from .commands import parse
 from .profiles import PROFILES, DEFAULT_PROFILE
 
@@ -25,6 +26,7 @@ class Engine:
         self.rec = StreamingRecognizer(transcriber, chunk_s=settings["chunk_s"], silence_s=settings["silence_s"])
         self.mic_factory = mic_factory
         self.device = settings.get("device")
+        self.mic_name = settings.get("mic_name")
         self.wake_word = bool(settings.get("wake_word", False))  # commands must start with "NEX"
         self.state = "starting"
         self.last_voice_action = 0.0
@@ -60,7 +62,8 @@ class Engine:
                 for ev in self.rec.flush():
                     self._handle(ev)
         except Exception as e:  # mic unplugged, permission denied: tell the UI instead of dying silently
-            self.emit({"type": "error", "message": str(e)})
+            # still "starting" = the mic never opened: most likely unplugged since the last scan
+            self.emit({"type": "error", "message": open_error(e) if self.state == "starting" else str(e)})
         finally:
             self._set_state("stopped")
             self.db.end_session(self.session_id)
@@ -185,4 +188,5 @@ class Engine:
 
     def info(self):
         return {"state": self.state, "slide": self.slide, "slides_total": self.slides_total,
-                "session_id": self.session_id, "profile": self.profile, "wake_word": self.wake_word}
+                "session_id": self.session_id, "profile": self.profile, "wake_word": self.wake_word,
+                "mic": self.mic_name}
